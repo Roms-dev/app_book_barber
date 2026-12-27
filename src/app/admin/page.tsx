@@ -307,9 +307,13 @@ export default function AdminPage() {
     setWorking(true);
     setMessage("");
     setIsError(false);
-    const { error } = await supabase.from("availability_windows").delete().eq("id", id);
+    const { error } = await supabase.rpc("delete_availability_window", { p_window_id: id });
     if (error) {
-      setMessage("Cette plage est peut-être déjà réservée et ne peut pas être supprimée.");
+      setMessage(
+        error.message.includes("rendez-vous confirmé")
+          ? "Cette plage contient un rendez-vous confirmé. Annulez-le avant de supprimer la disponibilité."
+          : `Impossible de supprimer cette plage : ${error.message}`,
+      );
       setIsError(true);
     } else {
       setMessage("Disponibilité supprimée.");

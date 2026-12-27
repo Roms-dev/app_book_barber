@@ -126,6 +126,10 @@ export type Database = {
         Args: { p_token: string };
         Returns: undefined;
       };
+      delete_availability_window: {
+        Args: { p_window_id: string };
+        Returns: undefined;
+      };
       get_calendar_feed_events: {
         Args: { p_token: string };
         Returns: {

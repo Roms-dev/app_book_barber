@@ -19,6 +19,8 @@ Après le déploiement du formulaire sans téléphone, exécutez une fois le scr
 
 Pour le calendrier iCloud, exécutez également une fois `supabase/migrations/20261227_icloud_calendar_subscription.sql` dans le **SQL Editor** Supabase. Ensuite, connectez-vous à `/admin`, créez le lien privé, puis ajoutez-le une seule fois sur l’iPhone dans **Réglages → Apps → Calendrier → Comptes Calendrier → Ajouter un compte → Autre → Ajouter un calendrier avec abonnement**. Le flux contient les rendez-vous confirmés à venir ; iCloud actualise les calendriers abonnés selon son propre délai, qui n’est pas garanti instantané. Le lien donne accès aux détails des rendez-vous : gardez-le privé. Le bouton de révocation invalide l’ancien lien.
 
+Pour supprimer une disponibilité qui avait déjà eu des réservations annulées, exécutez une fois `supabase/migrations/20261227_delete_availability_with_cancelled_appointments.sql` dans le **SQL Editor** Supabase. La suppression enlèvera aussi les réservations annulées associées, mais refusera de supprimer une plage ayant un rendez-vous confirmé.
+
 ## GitHub et Vercel
 
 Le dépôt est connecté à Vercel. À chaque `git push` sur `main`, Vercel reconstruit et publie automatiquement le site. Il n’y a pas de variables d’environnement à recopier dans Vercel.
