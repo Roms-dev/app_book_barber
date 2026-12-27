@@ -4,7 +4,9 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import BookingPhotoSidebar from "@/components/BookingPhotoSidebar";
+import PhotoSurprise from "@/components/PhotoSurprise";
 import MonthCalendar from "@/components/MonthCalendar";
+import { bookingPhotos } from "@/components/BookingPhotoSidebar";
 import { localDateKey } from "@/lib/dates";
 import { getSupabaseClient } from "@/lib/supabase";
 
@@ -256,6 +258,7 @@ export default function Home() {
             <h1>Un moment pour vous, simplement.</h1>
             <p>Choisissez votre prestation, trouvez le créneau qui vous convient et réservez en quelques secondes.</p>
             <a className="button button-light" href="#reservation">Choisir mon créneau <span aria-hidden="true">→</span></a>
+            <PhotoSurprise photos={bookingPhotos} />
           </div>
         </section>
 

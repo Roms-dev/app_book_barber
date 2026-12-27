@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
+import PhotoSurprise from "@/components/PhotoSurprise";
 import { getSupabaseClient } from "@/lib/supabase";
 
 const photoPaths = [
@@ -70,6 +71,7 @@ export default function AdminPhotoStrip({ children }: { children: ReactNode }) {
         ))}
       </aside>
       <div className="admin-photo-content">
+        {photos.length > 0 && <PhotoSurprise photos={photos} />}
         {children}
         {failed && <p className="admin-photos-error" role="status">Photos indisponibles.</p>}
       </div>

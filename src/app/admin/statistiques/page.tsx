@@ -9,21 +9,26 @@ type RevenueAppointment = {
   starts_at: string;
   service: string;
   price_eur: number;
+  customer_name: string;
+  location: string | null;
 };
 
-type RevenuePeriod = "day" | "week" | "month";
+type RevenuePeriod = "day" | "week" | "month" | "year";
 
 type RevenueBucket = {
   label: string;
   start: Date;
   amount: number;
   appointments: number;
+  matchingAppointments: RevenueAppointment[];
+  isCurrent: boolean;
 };
 
 const periodOptions: { id: RevenuePeriod; label: string }[] = [
   { id: "day", label: "Par jour" },
   { id: "week", label: "Par semaine" },
   { id: "month", label: "Par mois" },
+  { id: "year", label: "Par année" },
 ];
 
 const serviceColors = ["#45634d", "#c28b45", "#7387a6", "#9b6b82", "#5a9a94", "#8571a7"];
@@ -63,6 +68,12 @@ function getRevenueRange(anchor: Date, period: RevenuePeriod) {
       end,
     };
   }
+  if (period === "year") {
+    return {
+      start: new Date(anchor.getFullYear() - 4, 0, 1),
+      end: new Date(anchor.getFullYear() + 1, 0, 1),
+    };
+  }
   const end = new Date(anchor.getFullYear(), anchor.getMonth() + 1, 1);
   return {
     start: new Date(end.getFullYear(), end.getMonth() - 12, 1),
@@ -77,7 +88,10 @@ function shiftAnchor(anchor: Date, period: RevenuePeriod, direction: -1 | 1) {
   if (period === "week") {
     return new Date(anchor.getFullYear(), anchor.getMonth(), anchor.getDate() + direction * 84);
   }
-  return new Date(anchor.getFullYear(), anchor.getMonth() + direction * 12, 1);
+  if (period === "month") {
+    return new Date(anchor.getFullYear(), anchor.getMonth() + direction * 12, 1);
+  }
+  return new Date(anchor.getFullYear() + direction, 0, 1);
 }
 
 function formatRange(start: Date, end: Date) {
@@ -91,7 +105,7 @@ function getRevenueBuckets(
   anchor: Date,
   period: RevenuePeriod,
 ): RevenueBucket[] {
-  const count = period === "day" ? 30 : 12;
+  const count = period === "day" ? 30 : period === "year" ? 5 : 12;
   const range = getRevenueRange(anchor, period);
   const firstStart = range.start;
 
@@ -100,12 +114,16 @@ function getRevenueBuckets(
       ? new Date(firstStart.getFullYear(), firstStart.getMonth(), firstStart.getDate() + index)
       : period === "week"
         ? new Date(firstStart.getFullYear(), firstStart.getMonth(), firstStart.getDate() + index * 7)
-        : new Date(firstStart.getFullYear(), firstStart.getMonth() + index, 1);
+        : period === "year"
+          ? new Date(firstStart.getFullYear() + index, 0, 1)
+          : new Date(firstStart.getFullYear(), firstStart.getMonth() + index, 1);
     const end = period === "day"
       ? new Date(start.getFullYear(), start.getMonth(), start.getDate() + 1)
       : period === "week"
         ? new Date(start.getFullYear(), start.getMonth(), start.getDate() + 7)
-        : new Date(start.getFullYear(), start.getMonth() + 1, 1);
+        : period === "year"
+          ? new Date(start.getFullYear() + 1, 0, 1)
+          : new Date(start.getFullYear(), start.getMonth() + 1, 1);
     const matchingAppointments = appointments.filter((appointment) => {
       const startsAt = new Date(appointment.starts_at);
       return startsAt >= start && startsAt < end;
@@ -116,10 +134,14 @@ function getRevenueBuckets(
         ? new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short" }).format(start).replace(".", "")
         : period === "week"
           ? new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short" }).format(start).replace(".", "")
-          : new Intl.DateTimeFormat("fr-FR", { month: "short" }).format(start).replace(".", ""),
+          : period === "year"
+            ? String(start.getFullYear())
+            : new Intl.DateTimeFormat("fr-FR", { month: "short" }).format(start).replace(".", ""),
       start,
       amount: matchingAppointments.reduce((total, appointment) => total + appointment.price_eur, 0),
       appointments: matchingAppointments.length,
+      matchingAppointments,
+      isCurrent: new Date() >= start && new Date() < end,
     };
   });
 }
@@ -127,9 +149,13 @@ function getRevenueBuckets(
 function RevenueBarChart({
   buckets,
   period,
+  selectedBucket,
+  onSelectBucket,
 }: {
   buckets: RevenueBucket[];
   period: RevenuePeriod;
+  selectedBucket: string | null;
+  onSelectBucket: (bucket: RevenueBucket) => void;
 }) {
   const chart = { width: 920, height: 330, left: 68, right: 18, top: 24, bottom: 258 };
   const plotWidth = chart.width - chart.left - chart.right;
@@ -139,7 +165,13 @@ function RevenueBarChart({
   const slotWidth = plotWidth / buckets.length;
   const barWidth = Math.min(34, slotWidth * 0.62);
   const labelStep = period === "day" ? 5 : 1;
-  const periodLabel = period === "day" ? "par jour" : period === "week" ? "par semaine" : "par mois";
+  const periodLabel = period === "day"
+    ? "par jour"
+    : period === "week"
+      ? "par semaine"
+      : period === "month"
+        ? "par mois"
+        : "par année";
 
   return (
     <div className="analytics-chart-scroll">
@@ -164,22 +196,34 @@ function RevenueBarChart({
         {buckets.map((bucket, index) => {
           const barHeight = (bucket.amount / scaleMaximum) * plotHeight;
           const x = chart.left + index * slotWidth + (slotWidth - barWidth) / 2;
-          const y = chart.bottom - barHeight;
+          const y = chart.bottom - Math.max(barHeight, 2);
+          const isSelected = selectedBucket === bucket.start.toISOString();
           return (
             <g key={bucket.start.toISOString()}>
               <rect
-                className={`revenue-chart-bar${index === buckets.length - 1 ? " current" : ""}`}
+                className={`revenue-chart-bar${bucket.isCurrent ? " current" : ""}${isSelected ? " selected" : ""}`}
                 x={x}
                 y={y}
                 width={barWidth}
-                height={Math.max(barHeight, 0)}
+                height={Math.max(barHeight, 2)}
                 rx="4"
+                role="button"
+                tabIndex={0}
+                aria-label={`${bucket.label} : ${currencyFormatter.format(bucket.amount)}, ${bucket.appointments} rendez-vous. Cliquer pour afficher le détail.`}
+                aria-pressed={isSelected}
+                onClick={() => onSelectBucket(bucket)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    onSelectBucket(bucket);
+                  }
+                }}
               >
                 <title>{`${new Intl.DateTimeFormat("fr-FR", {
                   weekday: period === "day" ? "long" : undefined,
                   day: "numeric",
                   month: "long",
-                  year: period === "month" ? "numeric" : undefined,
+                  year: "numeric",
                 }).format(bucket.start)} : ${currencyFormatter.format(bucket.amount)}, ${bucket.appointments} rendez-vous confirmés`}</title>
               </rect>
               {(index % labelStep === 0 || index === buckets.length - 1) && (
@@ -272,6 +316,7 @@ export default function AdminStatisticsPage() {
   const [authorized, setAuthorized] = useState(false);
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState("");
+  const [selectedBucketStart, setSelectedBucketStart] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -336,7 +381,7 @@ export default function AdminStatisticsPage() {
       while (true) {
         const { data, error } = await supabase
           .from("appointments")
-          .select("starts_at, service, price_eur")
+          .select("starts_at, service, price_eur, customer_name, location")
           .eq("status", "confirmed")
           .gte("starts_at", start.toISOString())
           .lt("starts_at", end.toISOString())
@@ -393,18 +438,21 @@ export default function AdminStatisticsPage() {
   const totalRevenue = periodAppointments.reduce((total, appointment) => total + appointment.price_eur, 0);
   const averageBasket = periodAppointments.length ? totalRevenue / periodAppointments.length : 0;
   const periodDescription = period === "day"
-    ? "des 30 derniers jours"
+    ? "sur 30 jours"
     : period === "week"
-      ? "des 12 dernières semaines"
-      : "des 12 derniers mois";
+      ? "sur 12 semaines"
+      : period === "month"
+        ? "sur 12 mois"
+        : "sur 5 années";
   const rangeLabel = formatRange(rangeStart, rangeEnd);
-  const currentRangeEnd = currentTime ? getRevenueRange(currentTime, period).end : rangeEnd;
-  const canNavigateForward = rangeEnd < currentRangeEnd;
+  const selectedBucket = revenueBuckets.find((bucket) => bucket.start.toISOString() === selectedBucketStart) ?? null;
   const periodChartTitle = period === "day"
     ? "Chiffre d’affaires par jour"
     : period === "week"
       ? "Chiffre d’affaires par semaine"
-      : "Chiffre d’affaires par mois";
+      : period === "month"
+        ? "Chiffre d’affaires par mois"
+        : "Chiffre d’affaires par année";
 
   return (
     <main className="admin-shell">
@@ -437,7 +485,7 @@ export default function AdminStatisticsPage() {
         <div className="statistics-section-heading">
           <div>
             <h2>{periodChartTitle}</h2>
-            <p>Montant prévu pour les rendez-vous confirmés sur {periodDescription}.</p>
+            <p>Montant prévu sur {periodDescription}. Cliquez sur une barre pour voir les rendez-vous correspondants.</p>
           </div>
           <div className="statistics-chart-controls">
             <div className="statistics-period-switch" role="group" aria-label="Période du graphique">
@@ -450,6 +498,7 @@ export default function AdminStatisticsPage() {
                   onClick={() => {
                     setLoading(true);
                     setErrorMessage("");
+                    setSelectedBucketStart(null);
                     setPeriod(option.id);
                   }}
                 >
@@ -468,6 +517,7 @@ export default function AdminStatisticsPage() {
                   if (!viewAnchor) return;
                   setLoading(true);
                   setErrorMessage("");
+                  setSelectedBucketStart(null);
                   setViewAnchor(shiftAnchor(viewAnchor, period, -1));
                 }}
               >
@@ -479,15 +529,13 @@ export default function AdminStatisticsPage() {
                 type="button"
                 aria-label="Période suivante"
                 title="Période suivante"
-                disabled={loading || !canNavigateForward}
+                disabled={loading}
                 onClick={() => {
                   if (!viewAnchor) return;
                   setLoading(true);
                   setErrorMessage("");
-                  const nextAnchor = shiftAnchor(viewAnchor, period, 1);
-                  const nextRange = getRevenueRange(nextAnchor, period);
-                  const currentEnd = currentTime ? getRevenueRange(currentTime, period).end : rangeEnd;
-                  setViewAnchor(nextRange.end > currentEnd ? currentTime : nextAnchor);
+                  setSelectedBucketStart(null);
+                  setViewAnchor(shiftAnchor(viewAnchor, period, 1));
                 }}
               >
                 →
@@ -499,7 +547,59 @@ export default function AdminStatisticsPage() {
           <p className="statistics-chart-loading" role="status">Chargement des chiffres…</p>
         ) : (
           <>
-            <RevenueBarChart buckets={revenueBuckets} period={period} />
+            <RevenueBarChart
+              buckets={revenueBuckets}
+              period={period}
+              selectedBucket={selectedBucketStart}
+              onSelectBucket={(bucket) => setSelectedBucketStart(bucket.start.toISOString())}
+            />
+            {selectedBucket && (
+              <section className="statistics-orders" aria-live="polite">
+                <div className="statistics-section-heading">
+                  <div>
+                    <h3>Rendez-vous du {selectedBucket.label}</h3>
+                    <p>
+                      {selectedBucket.matchingAppointments.length
+                        ? `${selectedBucket.matchingAppointments.length} rendez-vous · ${currencyFormatter.format(selectedBucket.amount)}`
+                        : "Aucun rendez-vous confirmé sur cette période."}
+                    </p>
+                  </div>
+                  <button
+                    className="text-button"
+                    type="button"
+                    onClick={() => setSelectedBucketStart(null)}
+                  >
+                    Fermer
+                  </button>
+                </div>
+                {selectedBucket.matchingAppointments.length > 0 && (
+                  <div className="statistics-orders-list">
+                    {selectedBucket.matchingAppointments.map((appointment, index) => (
+                      <div className="statistics-order-row" key={`${appointment.starts_at}-${appointment.customer_name}-${index}`}>
+                        <div>
+                          <strong>
+                            {new Intl.DateTimeFormat("fr-FR", {
+                              weekday: "short",
+                              day: "numeric",
+                              month: "short",
+                            }).format(new Date(appointment.starts_at))}
+                            {" · "}
+                            {new Intl.DateTimeFormat("fr-FR", {
+                              hour: "2-digit",
+                              minute: "2-digit",
+                            }).format(new Date(appointment.starts_at))}
+                            {" — "}
+                            {appointment.customer_name}
+                          </strong>
+                          <span>{appointment.service}{appointment.location ? ` · ${appointment.location}` : ""}</span>
+                        </div>
+                        <strong>{currencyFormatter.format(appointment.price_eur)}</strong>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+            )}
             <section className="statistics-period-pie">
               <div className="statistics-section-heading">
                 <div>
