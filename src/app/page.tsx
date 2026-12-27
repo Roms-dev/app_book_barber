@@ -8,7 +8,7 @@ import { localDateKey } from "@/lib/dates";
 import { getSupabaseClient } from "@/lib/supabase";
 
 type Service = "coupe" | "coupe_barbe";
-type AvailableSlot = { window_id: string; starts_at: string };
+type AvailableSlot = { window_id: string; starts_at: string; location: string | null };
 type BookingConfirmation = {
   slot: AvailableSlot;
   service: Service;
@@ -78,11 +78,27 @@ export default function Home() {
         setMessage("Impossible de charger les créneaux. Vérifiez la configuration Supabase.");
         setSlots([]);
       } else {
-        setSlots(data);
+        const windowIds = [...new Set(data.map((slot) => slot.window_id))];
+        const { data: windows, error: locationsError } = windowIds.length
+          ? await supabase.from("availability_windows").select("id, location").in("id", windowIds)
+          : { data: [], error: null };
+        if (!active) return;
+        if (locationsError) {
+          setMessage("Impossible de charger l’adresse des créneaux. Réessayez.");
+          setSlots([]);
+          setLoadingSlots(false);
+          return;
+        }
+        const locationsByWindow = new Map(windows.map((window) => [window.id, window.location]));
+        const slotsWithLocations = data.map((slot) => ({
+          ...slot,
+          location: locationsByWindow.get(slot.window_id) ?? null,
+        }));
+        setSlots(slotsWithLocations);
         setSelectedDate((current) =>
-          data.some((slot) => localDateKey(new Date(slot.starts_at)) === current)
+          slotsWithLocations.some((slot) => localDateKey(new Date(slot.starts_at)) === current)
             ? current
-            : data[0]
+            : slotsWithLocations[0]
               ? localDateKey(new Date(data[0].starts_at))
               : "",
         );
@@ -131,8 +147,26 @@ export default function Home() {
     setConfirmation(booking);
     setSelectedSlot(null);
     setCustomerName("");
-    const { data } = await supabase.rpc("get_available_starts", { p_service: service });
-    if (data) setSlots(data);
+    const { data: refreshedSlots, error: refreshError } = await supabase.rpc("get_available_starts", {
+      p_service: service,
+    });
+    if (refreshError) {
+      setMessage("Réservation confirmée, mais impossible d’actualiser les créneaux. Rechargez la page.");
+    } else {
+      const windowIds = [...new Set(refreshedSlots.map((slot) => slot.window_id))];
+      const { data: windows, error: locationsError } = windowIds.length
+        ? await supabase.from("availability_windows").select("id, location").in("id", windowIds)
+        : { data: [], error: null };
+      if (locationsError) {
+        setMessage("Réservation confirmée, mais impossible d’actualiser les adresses. Rechargez la page.");
+      } else {
+        const locationsByWindow = new Map(windows.map((window) => [window.id, window.location]));
+        setSlots(refreshedSlots.map((slot) => ({
+          ...slot,
+          location: locationsByWindow.get(slot.window_id) ?? null,
+        })));
+      }
+    }
     setSubmitting(false);
   }
 
@@ -240,6 +274,16 @@ export default function Home() {
                       Aucun créneau n’est ouvert pour le moment. Les jours disponibles apparaîtront en vert.
                     </p>
                   )}
+                </div>
+              )}
+
+              {selectedSlot && (
+                <div className="selected-location" aria-live="polite">
+                  <span className="selected-location-icon" aria-hidden="true">⌖</span>
+                  <div>
+                    <strong>Lieu du rendez-vous</strong>
+                    <span>{selectedSlot.location || "L’adresse sera communiquée par le coiffeur."}</span>
+                  </div>
                 </div>
               )}
 

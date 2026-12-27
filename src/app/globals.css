@@ -489,6 +489,39 @@ input:focus-visible {
   color: var(--green-dark);
 }
 
+.selected-location {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-top: 18px;
+  padding: 14px 16px;
+  border: 1px solid #d5e0d4;
+  border-left: 4px solid var(--green);
+  border-radius: 6px;
+  background: #f0f5ef;
+  color: var(--green-dark);
+}
+
+.selected-location-icon {
+  font-size: 21px;
+  line-height: 1;
+}
+
+.selected-location strong,
+.selected-location span {
+  display: block;
+}
+
+.selected-location strong {
+  margin-bottom: 5px;
+  font-size: 12px;
+}
+
+.selected-location div span {
+  font-size: 13px;
+  line-height: 1.5;
+}
+
 .admin-date-editor {
   min-width: 0;
   padding: 5px 0;
@@ -729,6 +762,84 @@ input:focus-visible {
   letter-spacing: -0.03em;
 }
 
+.revenue-note {
+  margin: -7px 0 18px;
+}
+
+.revenue-summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.revenue-card {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fbfbf7;
+}
+
+.revenue-card span,
+.revenue-card small {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.revenue-card strong {
+  font-family: "Segoe UI", Arial, sans-serif;
+  font-size: 21px;
+}
+
+.revenue-comparison-title {
+  margin: 24px 0 12px;
+  font-size: 14px;
+}
+
+.weekly-revenue-list {
+  display: grid;
+  gap: 11px;
+}
+
+.weekly-revenue-row {
+  display: grid;
+  grid-template-columns: minmax(120px, 1fr) minmax(70px, 2fr) minmax(76px, auto);
+  align-items: center;
+  gap: 12px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.weekly-revenue-row.current {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.revenue-bar-track {
+  height: 9px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #edf0e9;
+}
+
+.revenue-bar-track span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #94a58e;
+}
+
+.weekly-revenue-row.current .revenue-bar-track span {
+  background: var(--green);
+}
+
+.weekly-revenue-row strong {
+  color: var(--ink);
+  text-align: right;
+}
+
 .admin-form {
   display: grid;
   grid-template-columns: 1.1fr 1fr 1fr auto;
@@ -909,6 +1020,20 @@ input:focus-visible {
 
   .admin-card {
     padding: 19px;
+  }
+
+  .revenue-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .weekly-revenue-row {
+    grid-template-columns: 1fr auto;
+    gap: 7px 12px;
+  }
+
+  .revenue-bar-track {
+    grid-column: 1 / -1;
+    grid-row: 2;
   }
 
   .admin-form {

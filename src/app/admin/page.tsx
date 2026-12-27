@@ -12,10 +12,28 @@ type Availability = Database["public"]["Tables"]["availability_windows"]["Row"];
 type Appointment = Database["public"]["Tables"]["appointments"]["Row"];
 type SavedLocation = Database["public"]["Tables"]["barber_locations"]["Row"];
 
+const currencyFormatter = new Intl.NumberFormat("fr-FR", {
+  style: "currency",
+  currency: "EUR",
+  maximumFractionDigits: 0,
+});
+
 const serviceNames = {
   coupe: "Coupe",
   coupe_barbe: "Coupe + barbe",
 } as const;
+
+function startOfWeek(date: Date) {
+  const start = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
+  return start;
+}
+
+function addDays(date: Date, days: number) {
+  const result = new Date(date);
+  result.setDate(result.getDate() + days);
+  return result;
+}
 
 function formatDate(value: string) {
   return new Intl.DateTimeFormat("fr-FR", {
@@ -23,6 +41,10 @@ function formatDate(value: string) {
     day: "numeric",
     month: "long",
   }).format(new Date(value));
+}
+
+function formatShortDate(value: Date) {
+  return new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short" }).format(value);
 }
 
 function formatTime(value: string) {
@@ -33,7 +55,14 @@ function formatTime(value: string) {
 }
 
 async function loadAdminData(client: NonNullable<ReturnType<typeof getSupabaseClient>>) {
-  const [availabilityResult, appointmentResult, locationResult] = await Promise.all([
+  const now = new Date();
+  const weekComparisonStart = addDays(startOfWeek(now), -35);
+  const yearStart = new Date(now.getFullYear(), 0, 1);
+  const revenueStart = weekComparisonStart < yearStart ? weekComparisonStart : yearStart;
+  const nextYearStart = new Date(now.getFullYear() + 1, 0, 1);
+  const currentWeekEnd = addDays(startOfWeek(now), 7);
+  const revenueEnd = currentWeekEnd > nextYearStart ? currentWeekEnd : nextYearStart;
+  const [availabilityResult, appointmentResult, locationResult, revenueResult] = await Promise.all([
     client
       .from("availability_windows")
       .select("*")
@@ -49,15 +78,24 @@ async function loadAdminData(client: NonNullable<ReturnType<typeof getSupabaseCl
       .from("barber_locations")
       .select("*")
       .order("name", { ascending: true }),
+    client
+      .from("appointments")
+      .select("*")
+      .eq("status", "confirmed")
+      .gte("starts_at", revenueStart.toISOString())
+      .lt("starts_at", revenueEnd.toISOString())
+      .order("starts_at", { ascending: true }),
   ]);
 
   if (availabilityResult.error) throw new Error(availabilityResult.error.message);
   if (appointmentResult.error) throw new Error(appointmentResult.error.message);
   if (locationResult.error) throw new Error(locationResult.error.message);
+  if (revenueResult.error) throw new Error(revenueResult.error.message);
   return {
     availability: availabilityResult.data,
     appointments: appointmentResult.data,
     savedLocations: locationResult.data,
+    revenueAppointments: revenueResult.data,
   };
 }
 
@@ -66,6 +104,7 @@ export default function AdminPage() {
   const [user, setUser] = useState<User | null>(null);
   const [availability, setAvailability] = useState<Availability[]>([]);
   const [appointments, setAppointments] = useState<Appointment[]>([]);
+  const [revenueAppointments, setRevenueAppointments] = useState<Appointment[]>([]);
   const [savedLocations, setSavedLocations] = useState<SavedLocation[]>([]);
   const [calendarToken, setCalendarToken] = useState("");
   const [calendarFeedUrl, setCalendarFeedUrl] = useState("");
@@ -87,6 +126,7 @@ export default function AdminPage() {
   const [locationMessage, setLocationMessage] = useState("");
   const [isLocationError, setIsLocationError] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [currentTime, setCurrentTime] = useState<Date | null>(null);
   const [working, setWorking] = useState(false);
   const [message, setMessage] = useState("");
   const [isError, setIsError] = useState(false);
@@ -98,6 +138,28 @@ export default function AdminPage() {
   const openWindowsForDate = availability.filter(
     (window) => localDateKey(new Date(window.starts_at)) === date,
   );
+  const today = currentTime ?? new Date(0);
+  const todayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  const tomorrowStart = addDays(todayStart, 1);
+  const weekStart = startOfWeek(today);
+  const monthStart = new Date(today.getFullYear(), today.getMonth(), 1);
+  const yearStart = new Date(today.getFullYear(), 0, 1);
+  const revenueForPeriod = (start: Date, end: Date) =>
+    revenueAppointments.filter((appointment) => {
+      const startsAt = new Date(appointment.starts_at);
+      return startsAt >= start && startsAt < end;
+    });
+  const weeklyRevenue = Array.from({ length: 6 }, (_, index) => {
+    const startsAt = addDays(weekStart, (index - 5) * 7);
+    const endsAt = addDays(startsAt, 7);
+    const items = revenueForPeriod(startsAt, endsAt);
+    return {
+      label: `${formatShortDate(startsAt)} – ${formatShortDate(addDays(endsAt, -1))}`,
+      amount: items.reduce((total, appointment) => total + appointment.price_eur, 0),
+      isCurrent: index === 5,
+    };
+  });
+  const maxWeeklyRevenue = Math.max(...weeklyRevenue.map((week) => week.amount), 0);
 
   useEffect(() => {
     let active = true;
@@ -124,6 +186,7 @@ export default function AdminPage() {
         return;
       }
 
+      setCurrentTime(new Date());
       setUser(sessionUser);
       setDate(localDateKey(new Date()));
       const { data: feedToken, error: feedTokenError } = await supabase.rpc("get_calendar_feed_token");
@@ -140,6 +203,7 @@ export default function AdminPage() {
         if (active) {
           setAvailability(data.availability);
           setAppointments(data.appointments);
+          setRevenueAppointments(data.revenueAppointments);
           setSavedLocations(data.savedLocations);
         }
       } catch {
@@ -163,6 +227,7 @@ export default function AdminPage() {
       const data = await loadAdminData(supabase);
       setAvailability(data.availability);
       setAppointments(data.appointments);
+      setRevenueAppointments(data.revenueAppointments);
       setSavedLocations(data.savedLocations);
     } catch {
       setMessage("La modification a peut-être été enregistrée, mais le planning n’a pas pu être actualisé.");
@@ -200,6 +265,7 @@ export default function AdminPage() {
       return;
     }
 
+    setCurrentTime(new Date());
     setUser(data.user);
     setDate(localDateKey(new Date()));
     const { data: feedToken, error: feedTokenError } = await supabase.rpc("get_calendar_feed_token");
@@ -214,6 +280,7 @@ export default function AdminPage() {
       const result = await loadAdminData(supabase);
       setAvailability(result.availability);
       setAppointments(result.appointments);
+      setRevenueAppointments(result.revenueAppointments);
       setSavedLocations(result.savedLocations);
     } catch {
       setMessage("Connecté, mais impossible de charger le planning. Vérifiez les règles Supabase.");
@@ -431,6 +498,7 @@ export default function AdminPage() {
     setUser(null);
     setAvailability([]);
     setAppointments([]);
+    setRevenueAppointments([]);
     setSavedLocations([]);
     setCalendarToken("");
     setCalendarFeedUrl("");
@@ -511,6 +579,47 @@ export default function AdminPage() {
         </div>
         <button className="text-button" type="button" onClick={handleLogout}>Se déconnecter</button>
       </div>
+
+      <section className="card admin-card">
+        <h2>Chiffre d’affaires prévisionnel</h2>
+        <p className="muted-note revenue-note">
+          Estimation basée sur les rendez-vous confirmés, et non sur les paiements réellement encaissés. Les rendez-vous annulés sont exclus.
+        </p>
+        {currentTime ? (
+          <>
+        <div className="revenue-summary">
+          {[
+            { label: "Aujourd’hui", start: todayStart, end: tomorrowStart },
+            { label: "Cette semaine", start: weekStart, end: addDays(weekStart, 7) },
+            { label: "Ce mois", start: monthStart, end: new Date(today.getFullYear(), today.getMonth() + 1, 1) },
+            { label: "Cette année", start: yearStart, end: new Date(today.getFullYear() + 1, 0, 1) },
+          ].map((period) => {
+            const items = revenueForPeriod(period.start, period.end);
+            const amount = items.reduce((total, appointment) => total + appointment.price_eur, 0);
+            return (
+              <div className="revenue-card" key={period.label}>
+                <span>{period.label}</span>
+                <strong>{currencyFormatter.format(amount)}</strong>
+                <small>{items.length} rendez-vous confirmés</small>
+              </div>
+            );
+          })}
+        </div>
+        <h3 className="revenue-comparison-title">Comparatif des six dernières semaines</h3>
+        <div className="weekly-revenue-list" aria-label="Chiffre d’affaires prévisionnel par semaine">
+          {weeklyRevenue.map((week) => (
+            <div className={`weekly-revenue-row${week.isCurrent ? " current" : ""}`} key={week.label}>
+              <span className="weekly-revenue-label">{week.label}{week.isCurrent ? " · En cours" : ""}</span>
+              <div className="revenue-bar-track" aria-hidden="true">
+                <span style={{ width: `${maxWeeklyRevenue ? (week.amount / maxWeeklyRevenue) * 100 : 0}%` }} />
+              </div>
+              <strong>{currencyFormatter.format(week.amount)}</strong>
+            </div>
+          ))}
+        </div>
+          </>
+        ) : <p className="muted-note">Chargement des statistiques…</p>}
+      </section>
 
       <section className="card admin-card">
         <h2>Changer le mot de passe</h2>
