@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import Link from "next/link";
 import type { User } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database.types";
-import { getSupabaseClient } from "@/lib/supabase";
+import { BARBER_LOGIN_EMAIL, getSupabaseClient } from "@/lib/supabase";
 
 type Availability = Database["public"]["Tables"]["availability_windows"]["Row"];
 type Appointment = Database["public"]["Tables"]["appointments"]["Row"];
@@ -133,15 +133,14 @@ export default function AdminPage() {
     setWorking(true);
     setMessage("");
     setIsError(false);
-    const loginEmail = process.env.NEXT_PUBLIC_BARBER_LOGIN_EMAIL;
-    if (loginName.trim().toLowerCase() !== "benjamin" || !loginEmail) {
+    if (loginName.trim().toLowerCase() !== "benjamin") {
       setMessage("Identifiant inconnu ou configuration de connexion incomplète.");
       setIsError(true);
       setWorking(false);
       return;
     }
 
-    const { data, error } = await supabase.auth.signInWithPassword({ email: loginEmail, password });
+    const { data, error } = await supabase.auth.signInWithPassword({ email: BARBER_LOGIN_EMAIL, password });
     if (error || !data.user) {
       setMessage("Connexion impossible. Vérifiez l’adresse e-mail et le mot de passe.");
       setIsError(true);
