@@ -506,7 +506,7 @@ export default function AdminPage() {
               <div className="admin-row" key={appointment.id}>
                 <div>
                   <strong>{formatDate(appointment.starts_at)} · {formatTime(appointment.starts_at)} — {serviceNames[appointment.service]}</strong>
-                  <span>{appointment.customer_name} · {appointment.customer_phone} · {appointment.price_eur} € · {appointment.status === "confirmed" ? "confirmé" : "annulé"}</span>
+                  <span>{appointment.customer_name} · {appointment.price_eur} € · {appointment.status === "confirmed" ? "confirmé" : "annulé"}</span>
                 </div>
                 {appointment.status === "confirmed" && (
                   <button className="text-button" type="button" disabled={working} onClick={() => void handleCancelAppointment(appointment.id)}>

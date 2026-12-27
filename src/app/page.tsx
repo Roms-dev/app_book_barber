@@ -12,7 +12,6 @@ type BookingConfirmation = {
   slot: AvailableSlot;
   service: Service;
   customerName: string;
-  customerPhone: string;
 };
 
 const services: { id: Service; label: string; price: number; duration: number }[] = [
@@ -51,7 +50,6 @@ function downloadCalendar(booking: BookingConfirmation) {
   const endsAt = new Date(startsAt.getTime() + selectedService.duration * 60_000);
   const description = [
     `Client : ${booking.customerName}`,
-    `Téléphone : ${booking.customerPhone}`,
     `Prestation : ${selectedService.label} — ${selectedService.price} € (espèces)`,
   ].join("\n");
   const content = [
@@ -89,7 +87,6 @@ export default function Home() {
   const [selectedDate, setSelectedDate] = useState("");
   const [selectedSlot, setSelectedSlot] = useState<AvailableSlot | null>(null);
   const [customerName, setCustomerName] = useState("");
-  const [customerPhone, setCustomerPhone] = useState("");
   const [loadingSlots, setLoadingSlots] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState("");
@@ -157,7 +154,6 @@ export default function Home() {
       p_starts_at: selectedSlot.starts_at,
       p_service: service,
       p_customer_name: customerName.trim(),
-      p_customer_phone: customerPhone.trim(),
     });
 
     if (error) {
@@ -170,11 +166,10 @@ export default function Home() {
       return;
     }
 
-    const booking = { slot: selectedSlot, service, customerName: customerName.trim(), customerPhone: customerPhone.trim() };
+    const booking = { slot: selectedSlot, service, customerName: customerName.trim() };
     setConfirmation(booking);
     setSelectedSlot(null);
     setCustomerName("");
-    setCustomerPhone("");
     const { data } = await supabase.rpc("get_available_starts", { p_service: service });
     if (data) setSlots(data);
     setSubmitting(false);
@@ -288,7 +283,7 @@ export default function Home() {
               )}
 
               <div className="booking-details">
-                <p className="step-label"><span className="step-number">3</span> Vos coordonnées</p>
+                <p className="step-label"><span className="step-number">3</span> Vos informations</p>
                 <div className="field">
                   <label htmlFor="customer-name">Nom et prénom</label>
                   <input
@@ -301,24 +296,11 @@ export default function Home() {
                     onChange={(event) => setCustomerName(event.target.value)}
                   />
                 </div>
-                <div className="field">
-                  <label htmlFor="customer-phone">Téléphone</label>
-                  <input
-                    id="customer-phone"
-                    autoComplete="tel"
-                    inputMode="tel"
-                    maxLength={30}
-                    placeholder="06 00 00 00 00"
-                    required
-                    value={customerPhone}
-                    onChange={(event) => setCustomerPhone(event.target.value)}
-                  />
-                </div>
                 <button className="button full-width" type="submit" disabled={!supabase || !selectedSlot || submitting}>
                   {submitting ? "Réservation en cours…" : `Confirmer — ${selectedService.price} €`}
                 </button>
                 <p className="muted-note" style={{ margin: "-4px 0 0" }}>
-                  Vos coordonnées sont utilisées uniquement pour gérer ce rendez-vous.
+                  Votre nom est utilisé uniquement pour identifier ce rendez-vous.
                 </p>
               </div>
 

@@ -39,7 +39,7 @@ export type Database = {
           service: "coupe" | "coupe_barbe";
           price_eur: number;
           customer_name: string;
-          customer_phone: string;
+          customer_phone: string | null;
           status: "confirmed" | "cancelled";
           created_at: string;
         };
@@ -51,7 +51,7 @@ export type Database = {
           service: "coupe" | "coupe_barbe";
           price_eur: number;
           customer_name: string;
-          customer_phone: string;
+          customer_phone?: string | null;
           status?: "confirmed" | "cancelled";
           created_at?: string;
         };
@@ -63,7 +63,7 @@ export type Database = {
           service?: "coupe" | "coupe_barbe";
           price_eur?: number;
           customer_name?: string;
-          customer_phone?: string;
+          customer_phone?: string | null;
           status?: "confirmed" | "cancelled";
           created_at?: string;
         };
@@ -97,7 +97,6 @@ export type Database = {
           p_starts_at: string;
           p_service: string;
           p_customer_name: string;
-          p_customer_phone: string;
         };
         Returns: string;
       };

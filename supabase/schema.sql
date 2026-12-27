@@ -18,11 +18,14 @@ create table if not exists public.appointments (
   service text not null check (service in ('coupe', 'coupe_barbe')),
   price_eur integer not null check (price_eur in (10, 15)),
   customer_name text not null check (char_length(customer_name) between 2 and 80),
-  customer_phone text not null check (char_length(customer_phone) between 6 and 30),
+  customer_phone text check (customer_phone is null or char_length(customer_phone) between 6 and 30),
   status text not null default 'confirmed' check (status in ('confirmed', 'cancelled')),
   created_at timestamptz not null default now(),
   constraint appointment_order check (ends_at > starts_at)
 );
+
+alter table public.appointments
+  alter column customer_phone drop not null;
 
 create index if not exists availability_windows_starts_at_idx
   on public.availability_windows (starts_at);
@@ -159,12 +162,13 @@ begin
 end;
 $$;
 
+drop function if exists public.book_appointment(uuid, timestamptz, text, text, text);
+
 create or replace function public.book_appointment(
   p_window_id uuid,
   p_starts_at timestamptz,
   p_service text,
-  p_customer_name text,
-  p_customer_phone text
+  p_customer_name text
 )
 returns uuid
 language plpgsql
@@ -187,9 +191,8 @@ begin
     raise exception 'Prestation inconnue.';
   end if;
 
-  if char_length(trim(coalesce(p_customer_name, ''))) not between 2 and 80
-    or char_length(trim(coalesce(p_customer_phone, ''))) not between 6 and 30 then
-    raise exception 'Nom ou téléphone invalide.';
+  if char_length(trim(coalesce(p_customer_name, ''))) not between 2 and 80 then
+    raise exception 'Nom invalide.';
   end if;
 
   perform pg_advisory_xact_lock(94812, 1);
@@ -224,8 +227,7 @@ begin
     ends_at,
     service,
     price_eur,
-    customer_name,
-    customer_phone
+    customer_name
   )
   values (
     selected_window.id,
@@ -233,8 +235,7 @@ begin
     p_starts_at + duration,
     p_service,
     service_price,
-    trim(p_customer_name),
-    trim(p_customer_phone)
+    trim(p_customer_name)
   )
   returning id into created_appointment_id;
 
@@ -243,9 +244,9 @@ end;
 $$;
 
 revoke all on function public.get_available_starts(text) from public;
-revoke all on function public.book_appointment(uuid, timestamptz, text, text, text) from public;
+revoke all on function public.book_appointment(uuid, timestamptz, text, text) from public;
 grant execute on function public.get_available_starts(text) to anon, authenticated;
-grant execute on function public.book_appointment(uuid, timestamptz, text, text, text) to anon, authenticated;
+grant execute on function public.book_appointment(uuid, timestamptz, text, text) to anon, authenticated;
 
 grant select on public.availability_windows to anon, authenticated;
 grant insert, update, delete on public.availability_windows to authenticated;
