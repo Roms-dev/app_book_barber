@@ -49,17 +49,53 @@ function startOfWeek(date: Date) {
   return start;
 }
 
+function getRevenueRange(anchor: Date, period: RevenuePeriod) {
+  if (period === "day") {
+    const end = new Date(anchor.getFullYear(), anchor.getMonth(), anchor.getDate() + 1);
+    return {
+      start: new Date(end.getFullYear(), end.getMonth(), end.getDate() - 30),
+      end,
+    };
+  }
+  if (period === "week") {
+    const end = new Date(startOfWeek(anchor));
+    end.setDate(end.getDate() + 7);
+    return {
+      start: new Date(end.getFullYear(), end.getMonth(), end.getDate() - 84),
+      end,
+    };
+  }
+  const end = new Date(anchor.getFullYear(), anchor.getMonth() + 1, 1);
+  return {
+    start: new Date(end.getFullYear(), end.getMonth() - 12, 1),
+    end,
+  };
+}
+
+function shiftAnchor(anchor: Date, period: RevenuePeriod, direction: -1 | 1) {
+  if (period === "day") {
+    return new Date(anchor.getFullYear(), anchor.getMonth(), anchor.getDate() + direction * 30);
+  }
+  if (period === "week") {
+    return new Date(anchor.getFullYear(), anchor.getMonth(), anchor.getDate() + direction * 84);
+  }
+  return new Date(anchor.getFullYear(), anchor.getMonth() + direction * 12, 1);
+}
+
+function formatRange(start: Date, end: Date) {
+  const lastDay = new Date(end.getFullYear(), end.getMonth(), end.getDate() - 1);
+  const formatter = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", year: "numeric" });
+  return `${formatter.format(start)} – ${formatter.format(lastDay)}`;
+}
+
 function getRevenueBuckets(
   appointments: RevenueAppointment[],
-  now: Date,
+  anchor: Date,
   period: RevenuePeriod,
 ): RevenueBucket[] {
   const count = period === "day" ? 30 : 12;
-  const firstStart = period === "day"
-    ? new Date(now.getFullYear(), now.getMonth(), now.getDate() - (count - 1))
-    : period === "week"
-      ? new Date(startOfWeek(now).getFullYear(), startOfWeek(now).getMonth(), startOfWeek(now).getDate() - (count - 1) * 7)
-      : new Date(now.getFullYear(), now.getMonth() - (count - 1), 1);
+  const range = getRevenueRange(anchor, period);
+  const firstStart = range.start;
 
   return Array.from({ length: count }, (_, index) => {
     const start = period === "day"
@@ -236,13 +272,15 @@ export default function AdminStatisticsPage() {
   const [period, setPeriod] = useState<RevenuePeriod>("month");
   const [appointments, setAppointments] = useState<RevenueAppointment[]>([]);
   const [currentTime, setCurrentTime] = useState<Date | null>(null);
+  const [viewAnchor, setViewAnchor] = useState<Date | null>(null);
+  const [authorized, setAuthorized] = useState(false);
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState("");
 
   useEffect(() => {
     let active = true;
 
-    async function loadStatistics() {
+    async function checkAccess() {
       if (!supabase) {
         setErrorMessage("La connexion à Supabase n’est pas configurée.");
         setLoading(false);
@@ -275,8 +313,26 @@ export default function AdminStatisticsPage() {
       }
 
       const now = new Date();
-      const firstMonth = new Date(now.getFullYear(), now.getMonth() - 11, 1);
-      const nextMonth = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+      if (active) {
+        setCurrentTime(now);
+        setViewAnchor(now);
+        setAuthorized(true);
+      }
+    }
+
+    void checkAccess();
+    return () => {
+      active = false;
+    };
+  }, [supabase]);
+
+  useEffect(() => {
+    if (!supabase || !authorized || !viewAnchor) return;
+    let active = true;
+    const anchor = viewAnchor;
+
+    async function loadRange() {
+      const { start, end } = getRevenueRange(anchor, period);
       const allAppointments: RevenueAppointment[] = [];
       const pageSize = 1000;
       let offset = 0;
@@ -286,8 +342,8 @@ export default function AdminStatisticsPage() {
           .from("appointments")
           .select("starts_at, service, price_eur")
           .eq("status", "confirmed")
-          .gte("starts_at", firstMonth.toISOString())
-          .lt("starts_at", nextMonth.toISOString())
+          .gte("starts_at", start.toISOString())
+          .lt("starts_at", end.toISOString())
           .order("starts_at", { ascending: true })
           .range(offset, offset + pageSize - 1);
 
@@ -306,16 +362,16 @@ export default function AdminStatisticsPage() {
 
       if (active) {
         setAppointments(allAppointments);
-        setCurrentTime(now);
+        setErrorMessage("");
         setLoading(false);
       }
     }
 
-    void loadStatistics();
+    void loadRange();
     return () => {
       active = false;
     };
-  }, [supabase]);
+  }, [authorized, period, supabase, viewAnchor]);
 
   if (loading) {
     return <main className="admin-loading">Chargement des statistiques…</main>;
@@ -334,19 +390,10 @@ export default function AdminStatisticsPage() {
     );
   }
 
-  const now = currentTime ?? new Date(0);
-  const revenueBuckets = getRevenueBuckets(appointments, now, period);
-  const firstBucket = revenueBuckets[0];
-  const lastBucket = revenueBuckets[revenueBuckets.length - 1];
-  const periodEnd = period === "day"
-    ? new Date(lastBucket.start.getFullYear(), lastBucket.start.getMonth(), lastBucket.start.getDate() + 1)
-    : period === "week"
-      ? new Date(lastBucket.start.getFullYear(), lastBucket.start.getMonth(), lastBucket.start.getDate() + 7)
-      : new Date(lastBucket.start.getFullYear(), lastBucket.start.getMonth() + 1, 1);
-  const periodAppointments = appointments.filter((appointment) => {
-    const startsAt = new Date(appointment.starts_at);
-    return startsAt >= firstBucket.start && startsAt < periodEnd;
-  });
+  const anchor = viewAnchor ?? currentTime ?? new Date(0);
+  const { start: rangeStart, end: rangeEnd } = getRevenueRange(anchor, period);
+  const revenueBuckets = getRevenueBuckets(appointments, anchor, period);
+  const periodAppointments = appointments;
   const totalRevenue = periodAppointments.reduce((total, appointment) => total + appointment.price_eur, 0);
   const averageBasket = periodAppointments.length ? totalRevenue / periodAppointments.length : 0;
   const periodDescription = period === "day"
@@ -354,6 +401,9 @@ export default function AdminStatisticsPage() {
     : period === "week"
       ? "des 12 dernières semaines"
       : "des 12 derniers mois";
+  const rangeLabel = formatRange(rangeStart, rangeEnd);
+  const currentRangeEnd = currentTime ? getRevenueRange(currentTime, period).end : rangeEnd;
+  const canNavigateForward = rangeEnd < currentRangeEnd;
   const periodChartTitle = period === "day"
     ? "Chiffre d’affaires par jour"
     : period === "week"
@@ -392,38 +442,85 @@ export default function AdminStatisticsPage() {
             <h2>{periodChartTitle}</h2>
             <p>Montant prévu pour les rendez-vous confirmés sur {periodDescription}.</p>
           </div>
-          <div className="statistics-period-switch" role="group" aria-label="Période du graphique">
-            {periodOptions.map((option) => (
+          <div className="statistics-chart-controls">
+            <div className="statistics-period-switch" role="group" aria-label="Période du graphique">
+              {periodOptions.map((option) => (
+                <button
+                  className="statistics-period-option"
+                  type="button"
+                  key={option.id}
+                  aria-pressed={period === option.id}
+                  onClick={() => {
+                    setLoading(true);
+                    setErrorMessage("");
+                    setPeriod(option.id);
+                  }}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+            <div className="statistics-range-navigation" aria-label="Naviguer entre les périodes">
               <button
-                className="statistics-period-option"
+                className="statistics-arrow-button"
                 type="button"
-                key={option.id}
-                aria-pressed={period === option.id}
-                onClick={() => setPeriod(option.id)}
+                aria-label="Période précédente"
+                title="Période précédente"
+                disabled={loading}
+                onClick={() => {
+                  if (!viewAnchor) return;
+                  setLoading(true);
+                  setErrorMessage("");
+                  setViewAnchor(shiftAnchor(viewAnchor, period, -1));
+                }}
               >
-                {option.label}
+                ←
               </button>
-            ))}
+              <span aria-live="polite">{rangeLabel}</span>
+              <button
+                className="statistics-arrow-button"
+                type="button"
+                aria-label="Période suivante"
+                title="Période suivante"
+                disabled={loading || !canNavigateForward}
+                onClick={() => {
+                  if (!viewAnchor) return;
+                  setLoading(true);
+                  setErrorMessage("");
+                  const nextAnchor = shiftAnchor(viewAnchor, period, 1);
+                  const nextRange = getRevenueRange(nextAnchor, period);
+                  const currentEnd = currentTime ? getRevenueRange(currentTime, period).end : rangeEnd;
+                  setViewAnchor(nextRange.end > currentEnd ? currentTime : nextAnchor);
+                }}
+              >
+                →
+              </button>
+            </div>
           </div>
         </div>
-        <RevenueBarChart buckets={revenueBuckets} period={period} />
+        {loading ? (
+          <p className="statistics-chart-loading" role="status">Chargement des chiffres…</p>
+        ) : (
+          <>
+            <RevenueBarChart buckets={revenueBuckets} period={period} />
+            <section className="statistics-period-pie">
+              <div className="statistics-section-heading">
+                <div>
+                  <h3>Prestations sur cette période</h3>
+                  <p>Répartition des réservations entre le {rangeLabel}.</p>
+                </div>
+              </div>
+              {periodAppointments.length ? (
+                <ServicePieChart appointments={periodAppointments} />
+              ) : (
+                <p className="statistics-empty">Aucun rendez-vous confirmé sur cette période.</p>
+              )}
+            </section>
+          </>
+        )}
         <p className="statistics-footnote">
           Prévision basée sur les tarifs enregistrés. Elle ne confirme pas que les paiements ont été encaissés.
         </p>
-      </section>
-
-      <section className="card admin-card statistics-card">
-        <div className="statistics-section-heading">
-          <div>
-            <h2>Prestations les plus réservées</h2>
-            <p>Part de chaque prestation dans les rendez-vous confirmés {periodDescription}.</p>
-          </div>
-        </div>
-        {periodAppointments.length ? (
-          <ServicePieChart appointments={periodAppointments} />
-        ) : (
-          <p className="statistics-empty">Aucun rendez-vous confirmé sur {periodDescription}.</p>
-        )}
       </section>
     </main>
   );
