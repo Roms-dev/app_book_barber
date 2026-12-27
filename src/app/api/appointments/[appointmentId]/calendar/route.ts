@@ -57,7 +57,7 @@ export async function GET(
     `DTSTAMP:${calendarTimestamp(new Date().toISOString())}`,
     `DTSTART:${calendarTimestamp(appointment.starts_at)}`,
     `DTEND:${calendarTimestamp(appointment.ends_at)}`,
-    `SUMMARY:${escapeCalendarText("RDV Coiffeur - Benjamin - leon blum")}`,
+    `SUMMARY:${escapeCalendarText("RDV Coiffeur - Benjamin")}`,
     ...(appointment.location ? [`LOCATION:${escapeCalendarText(appointment.location)}`] : []),
     `DESCRIPTION:${escapeCalendarText(`${appointment.customer_name}\n${appointment.price_eur} € en espèces`)}`,
     "BEGIN:VALARM",

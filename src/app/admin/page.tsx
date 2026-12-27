@@ -10,6 +10,7 @@ import { BARBER_LOGIN_EMAIL, getSupabaseClient } from "@/lib/supabase";
 
 type Availability = Database["public"]["Tables"]["availability_windows"]["Row"];
 type Appointment = Database["public"]["Tables"]["appointments"]["Row"];
+type SavedLocation = Database["public"]["Tables"]["barber_locations"]["Row"];
 
 const serviceNames = {
   coupe: "Coupe",
@@ -32,7 +33,7 @@ function formatTime(value: string) {
 }
 
 async function loadAdminData(client: NonNullable<ReturnType<typeof getSupabaseClient>>) {
-  const [availabilityResult, appointmentResult] = await Promise.all([
+  const [availabilityResult, appointmentResult, locationResult] = await Promise.all([
     client
       .from("availability_windows")
       .select("*")
@@ -44,13 +45,19 @@ async function loadAdminData(client: NonNullable<ReturnType<typeof getSupabaseCl
       .eq("status", "confirmed")
       .gte("starts_at", new Date().toISOString())
       .order("starts_at", { ascending: true }),
+    client
+      .from("barber_locations")
+      .select("*")
+      .order("name", { ascending: true }),
   ]);
 
   if (availabilityResult.error) throw new Error(availabilityResult.error.message);
   if (appointmentResult.error) throw new Error(appointmentResult.error.message);
+  if (locationResult.error) throw new Error(locationResult.error.message);
   return {
     availability: availabilityResult.data,
     appointments: appointmentResult.data,
+    savedLocations: locationResult.data,
   };
 }
 
@@ -59,6 +66,7 @@ export default function AdminPage() {
   const [user, setUser] = useState<User | null>(null);
   const [availability, setAvailability] = useState<Availability[]>([]);
   const [appointments, setAppointments] = useState<Appointment[]>([]);
+  const [savedLocations, setSavedLocations] = useState<SavedLocation[]>([]);
   const [calendarToken, setCalendarToken] = useState("");
   const [calendarFeedUrl, setCalendarFeedUrl] = useState("");
   const [calendarError, setCalendarError] = useState("");
@@ -73,6 +81,11 @@ export default function AdminPage() {
   const [endHour, setEndHour] = useState("");
   const [endMinute, setEndMinute] = useState("");
   const [sessionLocation, setSessionLocation] = useState("");
+  const [newLocationName, setNewLocationName] = useState("");
+  const [newLocationAddress, setNewLocationAddress] = useState("");
+  const [locationsWorking, setLocationsWorking] = useState(false);
+  const [locationMessage, setLocationMessage] = useState("");
+  const [isLocationError, setIsLocationError] = useState(false);
   const [loading, setLoading] = useState(true);
   const [working, setWorking] = useState(false);
   const [message, setMessage] = useState("");
@@ -127,6 +140,7 @@ export default function AdminPage() {
         if (active) {
           setAvailability(data.availability);
           setAppointments(data.appointments);
+          setSavedLocations(data.savedLocations);
         }
       } catch {
         if (active) {
@@ -149,6 +163,7 @@ export default function AdminPage() {
       const data = await loadAdminData(supabase);
       setAvailability(data.availability);
       setAppointments(data.appointments);
+      setSavedLocations(data.savedLocations);
     } catch {
       setMessage("La modification a peut-être été enregistrée, mais le planning n’a pas pu être actualisé.");
       setIsError(true);
@@ -199,6 +214,7 @@ export default function AdminPage() {
       const result = await loadAdminData(supabase);
       setAvailability(result.availability);
       setAppointments(result.appointments);
+      setSavedLocations(result.savedLocations);
     } catch {
       setMessage("Connecté, mais impossible de charger le planning. Vérifiez les règles Supabase.");
       setIsError(true);
@@ -248,8 +264,9 @@ export default function AdminPage() {
       setIsError(true);
       return;
     }
-    if (!sessionLocation.trim()) {
-      setMessage("Saisissez l’adresse de cette séance.");
+    const selectedLocation = savedLocations.find((location) => location.id === sessionLocation);
+    if (!selectedLocation) {
+      setMessage("Choisissez un lieu enregistré avant d’ouvrir les créneaux.");
       setIsError(true);
       return;
     }
@@ -276,7 +293,7 @@ export default function AdminPage() {
       .insert({
         starts_at: startsAt.toISOString(),
         ends_at: endsAt.toISOString(),
-        location: sessionLocation.trim(),
+        location: selectedLocation.address,
       })
       .select("*")
       .single();
@@ -307,6 +324,61 @@ export default function AdminPage() {
     setEndHour("");
     setEndMinute("");
     setWorking(false);
+  }
+
+  async function handleAddSavedLocation(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!supabase || !user) return;
+    const name = newLocationName.trim();
+    const address = newLocationAddress.trim();
+    if (!name || !address) {
+      setLocationMessage("Indiquez le nom et l’adresse du lieu.");
+      setIsLocationError(true);
+      return;
+    }
+
+    setLocationsWorking(true);
+    setLocationMessage("");
+    const { data: location, error } = await supabase
+      .from("barber_locations")
+      .insert({ user_id: user.id, name, address })
+      .select("*")
+      .single();
+    if (error) {
+      setLocationMessage(
+        error.code === "23505"
+          ? "Cette adresse est déjà enregistrée."
+          : `Impossible d’enregistrer ce lieu : ${error.message}`,
+      );
+      setIsLocationError(true);
+    } else {
+      setSavedLocations((current) =>
+        [...current, location].sort((left, right) => left.name.localeCompare(right.name, "fr")),
+      );
+      setSessionLocation(location.id);
+      setNewLocationName("");
+      setNewLocationAddress("");
+      setLocationMessage("Lieu enregistré et sélectionné pour la prochaine plage.");
+      setIsLocationError(false);
+    }
+    setLocationsWorking(false);
+  }
+
+  async function handleDeleteSavedLocation(location: SavedLocation) {
+    if (!supabase) return;
+    setLocationsWorking(true);
+    setLocationMessage("");
+    const { error } = await supabase.from("barber_locations").delete().eq("id", location.id);
+    if (error) {
+      setLocationMessage(`Impossible de supprimer ce lieu : ${error.message}`);
+      setIsLocationError(true);
+    } else {
+      setSavedLocations((current) => current.filter((item) => item.id !== location.id));
+      if (sessionLocation === location.id) setSessionLocation("");
+      setLocationMessage("Lieu supprimé. Les rendez-vous déjà créés gardent leur adresse.");
+      setIsLocationError(false);
+    }
+    setLocationsWorking(false);
   }
 
   async function handleDeleteAvailability(id: string) {
@@ -359,6 +431,7 @@ export default function AdminPage() {
     setUser(null);
     setAvailability([]);
     setAppointments([]);
+    setSavedLocations([]);
     setCalendarToken("");
     setCalendarFeedUrl("");
     setCalendarError("");
@@ -503,6 +576,62 @@ export default function AdminPage() {
       </section>
 
       <section className="card admin-card">
+        <h2>Mes lieux</h2>
+        <p className="muted-note" style={{ margin: "-7px 0 18px" }}>
+          Enregistrez chaque lieu une seule fois, puis choisissez-le lors de l’ouverture des créneaux.
+        </p>
+        <form className="admin-form location-form" onSubmit={(event) => void handleAddSavedLocation(event)}>
+          <div className="field">
+            <label htmlFor="location-name">Nom du lieu</label>
+            <input
+              id="location-name"
+              maxLength={100}
+              placeholder="Ex. Salon, domicile du client"
+              required
+              value={newLocationName}
+              onChange={(event) => setNewLocationName(event.target.value)}
+            />
+          </div>
+          <div className="field">
+            <label htmlFor="location-address">Adresse complète</label>
+            <input
+              id="location-address"
+              autoComplete="street-address"
+              maxLength={300}
+              placeholder="N° et rue, code postal, ville"
+              required
+              value={newLocationAddress}
+              onChange={(event) => setNewLocationAddress(event.target.value)}
+            />
+          </div>
+          <button className="button" type="submit" disabled={locationsWorking}>Enregistrer le lieu</button>
+        </form>
+        {savedLocations.length > 0 ? (
+          <div className="admin-list saved-location-list">
+            {savedLocations.map((location) => (
+              <div className="admin-row" key={location.id}>
+                <div>
+                  <strong>{location.name}</strong>
+                  <span>{location.address}</span>
+                </div>
+                <button
+                  className="text-button"
+                  type="button"
+                  disabled={locationsWorking}
+                  onClick={() => void handleDeleteSavedLocation(location)}
+                >
+                  Retirer
+                </button>
+              </div>
+            ))}
+          </div>
+        ) : <p className="muted-note">Aucun lieu enregistré pour le moment.</p>}
+        {locationMessage && (
+          <p className={`inline-message ${isLocationError ? "error" : "success"}`} role="status">{locationMessage}</p>
+        )}
+      </section>
+
+      <section className="card admin-card">
         <h2>Ajouter une disponibilité</h2>
         <p className="muted-note" style={{ margin: "-7px 0 18px" }}>
           Sélectionnez un jour, puis indiquez la plage horaire pendant laquelle les clients pourront réserver.
@@ -582,21 +711,26 @@ export default function AdminPage() {
                 </div>
               </div>
               <div className="field session-location-field">
-                <label htmlFor="session-location">Adresse de la séance</label>
-                <input
+                <label htmlFor="session-location">Lieu de la séance</label>
+                <select
                   id="session-location"
-                  autoComplete="street-address"
-                  maxLength={300}
-                  placeholder="N° et rue, code postal, ville"
+                  disabled={!savedLocations.length}
                   required
                   value={sessionLocation}
                   onChange={(event) => setSessionLocation(event.target.value)}
-                />
+                >
+                  <option value="">Choisir un lieu enregistré</option>
+                  {savedLocations.map((location) => (
+                    <option key={location.id} value={location.id}>
+                      {location.name} — {location.address}
+                    </option>
+                  ))}
+                </select>
               </div>
-              <button className="button" type="submit" disabled={working}>Ouvrir les créneaux</button>
+              <button className="button" type="submit" disabled={working || !savedLocations.length}>Ouvrir les créneaux</button>
             </form>
             <p className="muted-note">
-              Les heures de début et de fin sont réglées par pas de 15 minutes. Les clients verront chaque heure de départ disponible.
+              Les heures sont réglées par pas de 15 minutes. Enregistrez d’abord au moins un lieu dans « Mes lieux ».
             </p>
           </div>
         </div>

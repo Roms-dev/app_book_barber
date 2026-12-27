@@ -47,7 +47,7 @@ export async function GET(
       `DTSTAMP:${calendarTimestamp(now)}`,
       `DTSTART:${calendarTimestamp(appointment.starts_at)}`,
       `DTEND:${calendarTimestamp(appointment.ends_at)}`,
-      `SUMMARY:${escapeCalendarText("RDV Coiffeur - Benjamin - leon blum")}`,
+      `SUMMARY:${escapeCalendarText("RDV Coiffeur - Benjamin")}`,
       ...(appointment.location ? [`LOCATION:${escapeCalendarText(appointment.location)}`] : []),
       "END:VEVENT",
     ].join("\r\n");

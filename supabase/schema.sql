@@ -35,11 +35,23 @@ create table if not exists public.calendar_feed_tokens (
   created_at timestamptz not null default now()
 );
 
+create table if not exists public.barber_locations (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.owners (user_id) on delete cascade,
+  name text not null check (char_length(trim(name)) between 1 and 100),
+  address text not null check (char_length(trim(address)) between 1 and 300),
+  created_at timestamptz not null default now(),
+  constraint barber_locations_user_address_unique unique (user_id, address)
+);
+
 alter table public.appointments
   alter column customer_phone drop not null;
 
 alter table public.calendar_feed_tokens enable row level security;
 revoke all on public.calendar_feed_tokens from public, anon, authenticated;
+alter table public.barber_locations enable row level security;
+revoke all on public.barber_locations from public, anon, authenticated;
+grant select, insert, delete on public.barber_locations to authenticated;
 
 create index if not exists availability_windows_starts_at_idx
   on public.availability_windows (starts_at);
@@ -205,6 +217,24 @@ grant execute on function public.get_calendar_feed_token() to authenticated;
 grant execute on function public.set_calendar_feed_token(text) to authenticated;
 grant execute on function public.get_calendar_feed_events(text) to anon, authenticated;
 grant execute on function public.delete_availability_window(uuid) to authenticated;
+
+drop policy if exists "Owner can manage saved locations" on public.barber_locations;
+create policy "Owner can manage saved locations"
+  on public.barber_locations
+  for all
+  to authenticated
+  using (user_id = (select auth.uid()) and public.is_owner())
+  with check (user_id = (select auth.uid()) and public.is_owner());
+
+insert into public.barber_locations (user_id, name, address)
+select owner_record.user_id, legacy.address, legacy.address
+from public.owners as owner_record
+cross join (
+  select distinct trim(location) as address
+  from public.availability_windows
+  where nullif(trim(location), '') is not null
+) legacy
+on conflict (user_id, address) do nothing;
 
 drop policy if exists "Public can read future availability" on public.availability_windows;
 create policy "Public can read future availability"
