@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import MonthCalendar from "@/components/MonthCalendar";
 import { localDateKey } from "@/lib/dates";
 import { getSupabaseClient } from "@/lib/supabase";
@@ -268,6 +269,14 @@ export default function Home() {
               {confirmation && (
                 <div className="confirmation" role="status">
                   <strong>Votre rendez-vous est confirmé !</strong>
+                  <Image
+                    className="confirmation-image"
+                    src="/confirmation-rendez-vous.png"
+                    alt="Illustration humoristique d’une coupe de cheveux"
+                    width={768}
+                    height={768}
+                    sizes="(max-width: 700px) 100vw, 600px"
+                  />
                   <p>
                     {selectedService.label} · {dateLabel(confirmation.slot.starts_at)} à {timeLabel(confirmation.slot.starts_at)} · {selectedService.price} € en espèces.
                   </p>
