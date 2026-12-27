@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import AdminPhotoStrip from "@/components/AdminPhotoStrip";
 import { getSupabaseClient } from "@/lib/supabase";
 
 type RevenueAppointment = {
@@ -415,6 +416,8 @@ export default function AdminStatisticsPage() {
         </div>
         <Link className="button statistics-back-button" href="/admin">Mon planning</Link>
       </div>
+
+      <AdminPhotoStrip />
 
       <section className="statistics-kpis" aria-label="Résumé des chiffres">
         <div className="card statistics-kpi">

@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import Link from "next/link";
 import type { User } from "@supabase/supabase-js";
+import AdminPhotoStrip from "@/components/AdminPhotoStrip";
 import MonthCalendar from "@/components/MonthCalendar";
 import type { Database } from "@/lib/database.types";
 import { localDateKey } from "@/lib/dates";
@@ -621,6 +622,8 @@ export default function AdminPage() {
           <button className="text-button" type="button" onClick={handleLogout}>Se déconnecter</button>
         </div>
       </div>
+
+      <AdminPhotoStrip />
 
       <div className="admin-tabs" aria-label="Gestion de l’espace coiffeur">
         <button

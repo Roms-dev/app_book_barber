@@ -781,6 +781,28 @@ input:focus-visible {
   gap: 10px;
 }
 
+.admin-photo-strip {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+  margin: -8px 0 20px;
+  overflow: hidden;
+}
+
+.admin-photo-thumbnail {
+  position: relative;
+  min-width: 0;
+  height: 68px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: #e9e7e2;
+}
+
+.admin-photo-thumbnail img {
+  object-fit: cover;
+  object-position: center 38%;
+}
+
 .statistics-kpis {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1312,6 +1334,17 @@ input:focus-visible {
 
   .admin-header-actions {
     justify-content: flex-start;
+  }
+
+  .admin-photo-strip {
+    grid-template-columns: repeat(5, minmax(100px, 1fr));
+    gap: 6px;
+    overflow-x: auto;
+    scrollbar-width: thin;
+  }
+
+  .admin-photo-thumbnail {
+    height: 62px;
   }
 
   .statistics-kpis {
