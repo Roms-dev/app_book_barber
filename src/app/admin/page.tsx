@@ -449,16 +449,16 @@ export default function AdminPage() {
             <form className="admin-form" onSubmit={handleAddAvailability}>
               <div className="field">
                 <label htmlFor="start-time">Début</label>
-                <input id="start-time" type="time" step={1800} required value={startTime} onChange={(event) => setStartTime(event.target.value)} />
+                <input id="start-time" type="time" step={900} required value={startTime} onChange={(event) => setStartTime(event.target.value)} />
               </div>
               <div className="field">
                 <label htmlFor="end-time">Fin</label>
-                <input id="end-time" type="time" step={1800} required value={endTime} onChange={(event) => setEndTime(event.target.value)} />
+                <input id="end-time" type="time" step={900} required value={endTime} onChange={(event) => setEndTime(event.target.value)} />
               </div>
               <button className="button" type="submit" disabled={working}>Ouvrir les créneaux</button>
             </form>
             <p className="muted-note">
-              Les heures de début et de fin sont réglées par pas de 30 minutes. Les clients verront chaque heure de départ disponible.
+              Les heures de début et de fin sont réglées par pas de 15 minutes. Les clients verront chaque heure de départ disponible.
             </p>
           </div>
         </div>
