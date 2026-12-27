@@ -222,29 +222,55 @@ export default function AdminPage() {
       return;
     }
 
+    const overlappingWindow = availability.find((window) => {
+      const existingStart = new Date(window.starts_at);
+      const existingEnd = new Date(window.ends_at);
+      return startsAt < existingEnd && endsAt > existingStart;
+    });
+
+    if (overlappingWindow) {
+      setMessage(
+        `Cette plage chevauche la disponibilité ${formatTime(overlappingWindow.starts_at)} – ${formatTime(overlappingWindow.ends_at)}. Les plages séparées, comme 8 h–12 h et 14 h–18 h, sont autorisées.`,
+      );
+      setIsError(true);
+      return;
+    }
+
     setWorking(true);
     setMessage("");
     setIsError(false);
-    const { error } = await supabase.from("availability_windows").insert({
-      starts_at: startsAt.toISOString(),
-      ends_at: endsAt.toISOString(),
-    });
+    const { data: newWindow, error } = await supabase
+      .from("availability_windows")
+      .insert({
+        starts_at: startsAt.toISOString(),
+        ends_at: endsAt.toISOString(),
+      })
+      .select("*")
+      .single();
+
     if (error) {
-      setMessage(
-        error.message.includes("chevauche")
-          ? "Cette disponibilité chevauche déjà une autre plage."
-          : "Impossible d’ajouter cette disponibilité. Vérifiez la date et les règles Supabase.",
-      );
+      const errorMessage = error.message.toLocaleLowerCase("fr");
+      if (errorMessage.includes("chevauche")) {
+        setMessage("Cette plage chevauche une disponibilité existante. Les plages séparées, comme 8 h–12 h et 14 h–18 h, sont autorisées.");
+      } else if (error.code === "42501") {
+        setMessage("Supabase a refusé l’ajout. Vérifiez que le compte Benjamin est bien inscrit dans la table owners.");
+      } else {
+        setMessage(`Supabase n’a pas enregistré cette disponibilité : ${error.message}`);
+      }
       setIsError(true);
       setWorking(false);
       return;
     }
 
-    setMessage("Disponibilité ajoutée.");
+    setAvailability((current) =>
+      [...current, newWindow].sort(
+        (left, right) => new Date(left.starts_at).getTime() - new Date(right.starts_at).getTime(),
+      ),
+    );
+    setMessage(`Créneaux ouverts le ${formatDate(newWindow.starts_at)}, de ${formatTime(newWindow.starts_at)} à ${formatTime(newWindow.ends_at)}.`);
     setIsError(false);
     setStartTime("");
     setEndTime("");
-    await refreshData();
     setWorking(false);
   }
 
