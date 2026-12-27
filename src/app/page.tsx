@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import BookingPhotoSidebar from "@/components/BookingPhotoSidebar";
 import MonthCalendar from "@/components/MonthCalendar";
 import { localDateKey } from "@/lib/dates";
 import { getSupabaseClient } from "@/lib/supabase";
@@ -246,7 +247,9 @@ export default function Home() {
         <a className="nav-link" href="#reservation">Réserver un créneau <span aria-hidden="true">↗</span></a>
       </header>
 
-      <main className="shell">
+      <main className="booking-page-layout">
+        <BookingPhotoSidebar side="left" />
+        <div className="shell booking-main-content">
         <section className="hero">
           <div className="hero-copy">
             <p className="eyebrow">Sur rendez-vous · Paiement en espèces</p>
@@ -438,6 +441,8 @@ export default function Home() {
             </aside>
           </div>
         </section>
+        </div>
+        <BookingPhotoSidebar side="right" />
       </main>
 
       <footer className="shell footer">
