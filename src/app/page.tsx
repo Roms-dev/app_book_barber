@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import Link from "next/link";
+import MonthCalendar from "@/components/MonthCalendar";
+import { localDateKey } from "@/lib/dates";
 import { getSupabaseClient } from "@/lib/supabase";
 
 type Service = "coupe" | "coupe_barbe";
@@ -17,11 +19,6 @@ const services: { id: Service; label: string; price: number; duration: number }[
   { id: "coupe", label: "Coupe", price: 10, duration: 30 },
   { id: "coupe_barbe", label: "Coupe + barbe", price: 15, duration: 45 },
 ];
-
-function localDateKey(value: string) {
-  const date = new Date(value);
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-}
 
 function dateLabel(value: string, weekday = false) {
   return new Intl.DateTimeFormat("fr-FR", {
@@ -98,8 +95,13 @@ export default function Home() {
   const [message, setMessage] = useState("");
   const [confirmation, setConfirmation] = useState<BookingConfirmation | null>(null);
   const selectedService = services.find((item) => item.id === service)!;
-  const availableDates = [...new Set(slots.map((slot) => localDateKey(slot.starts_at)))];
-  const slotsForDate = slots.filter((slot) => localDateKey(slot.starts_at) === selectedDate);
+  const slotCounts = slots.reduce<Record<string, number>>((counts, slot) => {
+    const date = localDateKey(new Date(slot.starts_at));
+    counts[date] = (counts[date] ?? 0) + 1;
+    return counts;
+  }, {});
+  const availableDates = Object.keys(slotCounts);
+  const slotsForDate = slots.filter((slot) => localDateKey(new Date(slot.starts_at)) === selectedDate);
 
   useEffect(() => {
     let active = true;
@@ -125,10 +127,10 @@ export default function Home() {
       } else {
         setSlots(data);
         setSelectedDate((current) =>
-          data.some((slot) => localDateKey(slot.starts_at) === current)
+          data.some((slot) => localDateKey(new Date(slot.starts_at)) === current)
             ? current
             : data[0]
-              ? localDateKey(data[0].starts_at)
+              ? localDateKey(new Date(data[0].starts_at))
               : "",
         );
       }
@@ -204,12 +206,6 @@ export default function Home() {
             <p>Les créneaux affichés sont ceux actuellement disponibles. Votre réservation est confirmée dès validation.</p>
           </div>
 
-          {!supabase && (
-            <p className="config-note">
-              La réservation sera activée dès que les identifiants Supabase seront ajoutés aux variables d’environnement.
-            </p>
-          )}
-
           <div className="booking-grid">
             <form className="card booking-card" onSubmit={handleBooking}>
               <p className="step-label"><span className="step-number">1</span> Choisissez votre prestation</p>
@@ -234,29 +230,35 @@ export default function Home() {
               <p className="step-label"><span className="step-number">2</span> Choisissez le jour et l’heure</p>
               {loadingSlots ? (
                 <p className="muted-note">Recherche des créneaux disponibles…</p>
-              ) : availableDates.length ? (
-                <>
-                  <div className="date-list" aria-label="Jours disponibles">
-                    {availableDates.map((date) => {
-                      const representative = slots.find((slot) => localDateKey(slot.starts_at) === date)!;
-                      return (
-                        <button
-                          className="date-option"
-                          type="button"
-                          key={date}
-                          aria-pressed={selectedDate === date}
-                          onClick={() => {
-                            setSelectedDate(date);
-                            setSelectedSlot(null);
-                            setConfirmation(null);
-                          }}
-                        >
-                          <span className="date-weekday">{dateLabel(representative.starts_at, true)}</span>
-                          <span className="date-number">{dateLabel(representative.starts_at)}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
+              ) : (
+                <div className="customer-calendar">
+                  <MonthCalendar
+                    key={selectedDate || "current-month"}
+                    label="Choisir une date de rendez-vous"
+                    selectedDate={selectedDate}
+                    enabledDates={availableDates}
+                    dateCounts={slotCounts}
+                    onSelectDate={(date) => {
+                      setSelectedDate(date);
+                      setSelectedSlot(null);
+                      setConfirmation(null);
+                    }}
+                  />
+                  {availableDates.length ? (
+                    <div className="calendar-times">
+                      <div className="calendar-times-heading">
+                        <strong>
+                          {new Intl.DateTimeFormat("fr-FR", {
+                            weekday: "long",
+                            day: "numeric",
+                            month: "long",
+                          }).format(new Date(`${selectedDate}T12:00:00`))}
+                        </strong>
+                        <span>Choisissez une heure de début</span>
+                      </div>
+                      <p className="muted-note" style={{ margin: "0 0 12px" }}>
+                        Les départs sont proposés toutes les 30 minutes.
+                      </p>
                   <div className="time-list" aria-label="Heures disponibles">
                     {slotsForDate.map((slot) => (
                       <button
@@ -273,13 +275,16 @@ export default function Home() {
                       </button>
                     ))}
                   </div>
-                </>
-              ) : (
-                <p className="muted-note">
-                  {supabase
-                    ? "Aucun créneau n’est ouvert pour le moment. Revenez bientôt."
-                    : "Les créneaux apparaîtront ici dès que le calendrier sera configuré."}
-                </p>
+                      {!slotsForDate.length && (
+                        <p className="muted-note">Sélectionnez un jour marqué en vert pour voir les heures disponibles.</p>
+                      )}
+                    </div>
+                  ) : (
+                    <p className="muted-note">
+                      Aucun créneau n’est ouvert pour le moment. Les jours disponibles apparaîtront en vert.
+                    </p>
+                  )}
+                </div>
               )}
 
               <div className="booking-details">

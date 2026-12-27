@@ -3,7 +3,9 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import Link from "next/link";
 import type { User } from "@supabase/supabase-js";
+import MonthCalendar from "@/components/MonthCalendar";
 import type { Database } from "@/lib/database.types";
+import { localDateKey } from "@/lib/dates";
 import { BARBER_LOGIN_EMAIL, getSupabaseClient } from "@/lib/supabase";
 
 type Availability = Database["public"]["Tables"]["availability_windows"]["Row"];
@@ -67,6 +69,14 @@ export default function AdminPage() {
   const [working, setWorking] = useState(false);
   const [message, setMessage] = useState("");
   const [isError, setIsError] = useState(false);
+  const availabilityCounts = availability.reduce<Record<string, number>>((counts, window) => {
+    const key = localDateKey(new Date(window.starts_at));
+    counts[key] = (counts[key] ?? 0) + 1;
+    return counts;
+  }, {});
+  const openWindowsForDate = availability.filter(
+    (window) => localDateKey(new Date(window.starts_at)) === date,
+  );
 
   useEffect(() => {
     let active = true;
@@ -94,6 +104,7 @@ export default function AdminPage() {
       }
 
       setUser(sessionUser);
+      setDate(localDateKey(new Date()));
       try {
         const data = await loadAdminData(supabase);
         if (active) {
@@ -158,6 +169,7 @@ export default function AdminPage() {
     }
 
     setUser(data.user);
+    setDate(localDateKey(new Date()));
     try {
       const result = await loadAdminData(supabase);
       setAvailability(result.availability);
@@ -369,23 +381,61 @@ export default function AdminPage() {
       <section className="card admin-card">
         <h2>Ajouter une disponibilité</h2>
         <p className="muted-note" style={{ margin: "-7px 0 18px" }}>
-          Ajoutez une plage pour chaque jour où vous travaillez. Vous pouvez ajuster votre planning semaine par semaine.
+          Sélectionnez un jour, puis indiquez la plage horaire pendant laquelle les clients pourront réserver.
         </p>
-        <form className="admin-form" onSubmit={handleAddAvailability}>
-          <div className="field">
-            <label htmlFor="availability-date">Jour</label>
-            <input id="availability-date" type="date" min={new Date().toLocaleDateString("sv-SE")} required value={date} onChange={(event) => setDate(event.target.value)} />
+        <div className="admin-calendar-layout">
+          <MonthCalendar
+            key={date || "current-month"}
+            label="Calendrier de gestion des disponibilités"
+            selectedDate={date}
+            enabledDates={Object.keys(availabilityCounts)}
+            dateCounts={availabilityCounts}
+            allowUnavailable
+            onSelectDate={(selected) => {
+              setDate(selected);
+              setStartTime("");
+              setEndTime("");
+              setMessage("");
+            }}
+          />
+          <div className="admin-date-editor">
+            <div className="calendar-times-heading">
+              <strong>{formatDate(`${date}T12:00:00`)}</strong>
+              <span>{openWindowsForDate.length ? "Déjà ouvert à la réservation" : "Pas encore de disponibilité"}</span>
+            </div>
+            {openWindowsForDate.length > 0 && (
+              <div className="selected-date-windows">
+                {openWindowsForDate.map((window) => (
+                  <div className="selected-window" key={window.id}>
+                    <span>{formatTime(window.starts_at)} – {formatTime(window.ends_at)}</span>
+                    <button
+                      className="text-button"
+                      type="button"
+                      disabled={working}
+                      onClick={() => void handleDeleteAvailability(window.id)}
+                    >
+                      Supprimer
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+            <form className="admin-form" onSubmit={handleAddAvailability}>
+              <div className="field">
+                <label htmlFor="start-time">Début</label>
+                <input id="start-time" type="time" step={1800} required value={startTime} onChange={(event) => setStartTime(event.target.value)} />
+              </div>
+              <div className="field">
+                <label htmlFor="end-time">Fin</label>
+                <input id="end-time" type="time" step={1800} required value={endTime} onChange={(event) => setEndTime(event.target.value)} />
+              </div>
+              <button className="button" type="submit" disabled={working}>Ouvrir les créneaux</button>
+            </form>
+            <p className="muted-note">
+              Les heures de début et de fin sont réglées par pas de 30 minutes. Les clients verront chaque heure de départ disponible.
+            </p>
           </div>
-          <div className="field">
-            <label htmlFor="start-time">Début</label>
-            <input id="start-time" type="time" required value={startTime} onChange={(event) => setStartTime(event.target.value)} />
-          </div>
-          <div className="field">
-            <label htmlFor="end-time">Fin</label>
-            <input id="end-time" type="time" required value={endTime} onChange={(event) => setEndTime(event.target.value)} />
-          </div>
-          <button className="button" type="submit" disabled={working}>Ajouter la plage</button>
-        </form>
+        </div>
       </section>
 
       <section className="card admin-card">

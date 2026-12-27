@@ -300,44 +300,168 @@ input:focus-visible {
   font-weight: 700;
 }
 
-.date-list {
-  display: flex;
-  gap: 8px;
-  overflow-x: auto;
-  padding: 1px 1px 8px;
+.customer-calendar,
+.admin-calendar-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr);
+  gap: 20px;
+  align-items: start;
 }
 
-.date-option {
-  min-width: 79px;
-  padding: 10px 11px;
+.customer-calendar {
+  padding: 17px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: #fbfbf7;
+}
+
+.calendar {
+  min-width: 0;
+}
+
+.calendar-header {
+  display: grid;
+  grid-template-columns: 34px 1fr 34px;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 12px;
+}
+
+.calendar-header h3 {
+  margin: 0;
+  font-family: "Segoe UI", Arial, sans-serif;
+  font-size: 15px;
+  font-weight: 700;
+  text-align: center;
+  text-transform: capitalize;
+}
+
+.calendar-nav {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  place-items: center;
   border: 1px solid var(--line);
   border-radius: 5px;
   background: white;
   color: var(--ink);
   cursor: pointer;
-  text-align: center;
+  font-size: 20px;
+  line-height: 1;
 }
 
-.date-option[aria-pressed="true"] {
+.calendar-nav:disabled {
+  cursor: not-allowed;
+  opacity: 0.35;
+}
+
+.calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.calendar-weekday {
+  display: grid;
+  min-height: 25px;
+  place-items: center;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.calendar-empty {
+  min-width: 0;
+}
+
+.calendar-day {
+  position: relative;
+  display: grid;
+  min-width: 0;
+  min-height: 39px;
+  place-items: center;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.calendar-day:disabled {
+  cursor: not-allowed;
+  color: #b6bdb8;
+}
+
+.calendar-day--available {
+  border-color: #cbdacf;
+  background: #eaf2eb;
+  color: var(--green-dark);
+  font-weight: 700;
+}
+
+.calendar-day--available:hover:not(:disabled) {
+  border-color: var(--green);
+  background: #dceade;
+}
+
+.calendar-day--today:not(.calendar-day--selected) {
+  border-color: var(--gold);
+}
+
+.calendar-day--selected,
+.calendar-day--selected:hover {
   border-color: var(--green);
   background: var(--green);
   color: white;
 }
 
-.date-weekday,
-.date-number {
-  display: block;
+.calendar-day-count {
+  position: absolute;
+  right: 3px;
+  bottom: 1px;
+  color: inherit;
+  font-size: 8px;
+  font-weight: 500;
+  opacity: 0.78;
 }
 
-.date-weekday {
+.calendar-legend {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 11px;
+  color: var(--muted);
   font-size: 10px;
+}
+
+.calendar-legend-dot {
+  width: 9px;
+  height: 9px;
+  border: 1px solid #cbdacf;
+  border-radius: 50%;
+  background: #eaf2eb;
+}
+
+.calendar-times {
+  min-width: 0;
+  padding: 5px 0;
+}
+
+.calendar-times-heading {
+  display: grid;
+  gap: 5px;
+  margin-bottom: 12px;
+}
+
+.calendar-times-heading strong {
+  font-size: 13px;
   text-transform: capitalize;
 }
 
-.date-number {
-  margin-top: 3px;
-  font-size: 12px;
-  font-weight: 700;
+.calendar-times-heading span {
+  color: var(--muted);
+  font-size: 11px;
 }
 
 .time-list {
@@ -363,6 +487,39 @@ input:focus-visible {
   border-color: var(--green);
   background: #edf3ee;
   color: var(--green-dark);
+}
+
+.admin-date-editor {
+  min-width: 0;
+  padding: 5px 0;
+}
+
+.admin-date-editor .admin-form {
+  grid-template-columns: 1fr 1fr;
+}
+
+.admin-date-editor .admin-form .button {
+  grid-column: 1 / -1;
+}
+
+.selected-date-windows {
+  display: grid;
+  gap: 7px;
+  margin: 0 0 17px;
+}
+
+.selected-window {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid #d6e2d6;
+  border-radius: 4px;
+  background: #f0f5ef;
+  color: var(--green-dark);
+  font-size: 12px;
+  font-weight: 700;
 }
 
 .muted-note,
@@ -674,6 +831,15 @@ input:focus-visible {
 
   .booking-grid {
     grid-template-columns: 1fr;
+  }
+
+  .customer-calendar,
+  .admin-calendar-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .calendar-day {
+    min-height: 42px;
   }
 
   .booking-card,

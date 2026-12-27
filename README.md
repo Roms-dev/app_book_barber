@@ -27,7 +27,8 @@ git push
 
 ## Prestations et créneaux
 
-- Les plages de disponibilités sont ajoutées pour des dates précises depuis `/admin`.
+- Dans `/admin`, le coiffeur choisit une date sur le calendrier, puis ouvre une plage avec une heure de début et de fin réglées par pas de 30 minutes. Les jours déjà ouverts sont repérés sur le calendrier.
+- Sur la page publique, les jours proposant des rendez-vous sont surlignés. Le client choisit un jour, puis une heure de départ parmi les créneaux libres, affichés toutes les 30 minutes.
 - Les créneaux proposés commencent toutes les 30 minutes.
 - Une coupe dure 30 minutes ; une coupe + barbe dure 45 minutes.
 - Les clients peuvent ajouter leur rendez-vous à leur calendrier en téléchargeant un fichier `.ics` après la réservation.
