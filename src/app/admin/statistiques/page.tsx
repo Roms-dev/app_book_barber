@@ -69,9 +69,10 @@ function getRevenueRange(anchor: Date, period: RevenuePeriod) {
     };
   }
   if (period === "year") {
+    const firstYear = Math.max(anchor.getFullYear(), 2026);
     return {
-      start: new Date(anchor.getFullYear() - 4, 0, 1),
-      end: new Date(anchor.getFullYear() + 1, 0, 1),
+      start: new Date(firstYear, 0, 1),
+      end: new Date(firstYear + 5, 0, 1),
     };
   }
   const end = new Date(anchor.getFullYear(), anchor.getMonth() + 1, 1);
@@ -446,6 +447,7 @@ export default function AdminStatisticsPage() {
         : "sur 5 années";
   const rangeLabel = formatRange(rangeStart, rangeEnd);
   const selectedBucket = revenueBuckets.find((bucket) => bucket.start.toISOString() === selectedBucketStart) ?? null;
+  const canNavigateBackward = period !== "year" || rangeStart.getFullYear() > 2026;
   const periodChartTitle = period === "day"
     ? "Chiffre d’affaires par jour"
     : period === "week"
@@ -512,7 +514,7 @@ export default function AdminStatisticsPage() {
                 type="button"
                 aria-label="Période précédente"
                 title="Période précédente"
-                disabled={loading}
+                disabled={loading || !canNavigateBackward}
                 onClick={() => {
                   if (!viewAnchor) return;
                   setLoading(true);
