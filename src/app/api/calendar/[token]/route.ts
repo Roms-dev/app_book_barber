@@ -41,14 +41,14 @@ export async function GET(
 
   const now = new Date().toISOString();
   const events = appointments.map((appointment) => {
-    const serviceName = appointment.service === "coupe_barbe" ? "Coupe + barbe" : "Coupe";
     return [
       "BEGIN:VEVENT",
       `UID:${appointment.id}@reservation-benjamin`,
       `DTSTAMP:${calendarTimestamp(now)}`,
       `DTSTART:${calendarTimestamp(appointment.starts_at)}`,
       `DTEND:${calendarTimestamp(appointment.ends_at)}`,
-      `SUMMARY:${escapeCalendarText(`${serviceName} — ${appointment.customer_name}`)}`,
+      `SUMMARY:${escapeCalendarText("RDV Coiffeur - Benjamin - leon blum")}`,
+      ...(appointment.location ? [`LOCATION:${escapeCalendarText(appointment.location)}`] : []),
       "END:VEVENT",
     ].join("\r\n");
   });

@@ -14,18 +14,21 @@ export type Database = {
           id: string;
           starts_at: string;
           ends_at: string;
+          location: string | null;
           created_at: string;
         };
         Insert: {
           id?: string;
           starts_at: string;
           ends_at: string;
+          location?: string | null;
           created_at?: string;
         };
         Update: {
           id?: string;
           starts_at?: string;
           ends_at?: string;
+          location?: string | null;
           created_at?: string;
         };
         Relationships: [];
@@ -40,6 +43,7 @@ export type Database = {
           price_eur: number;
           customer_name: string;
           customer_phone: string | null;
+          location: string | null;
           status: "confirmed" | "cancelled";
           created_at: string;
         };
@@ -52,6 +56,7 @@ export type Database = {
           price_eur: number;
           customer_name: string;
           customer_phone?: string | null;
+          location?: string | null;
           status?: "confirmed" | "cancelled";
           created_at?: string;
         };
@@ -64,6 +69,7 @@ export type Database = {
           price_eur?: number;
           customer_name?: string;
           customer_phone?: string | null;
+          location?: string | null;
           status?: "confirmed" | "cancelled";
           created_at?: string;
         };
@@ -139,6 +145,7 @@ export type Database = {
           customer_name: string;
           service: "coupe" | "coupe_barbe";
           price_eur: number;
+          location: string | null;
         }[];
       };
       get_calendar_feed_events: {
@@ -149,6 +156,7 @@ export type Database = {
           ends_at: string;
           customer_name: string;
           service: "coupe" | "coupe_barbe";
+          location: string | null;
         }[];
       };
     };

@@ -6,6 +6,7 @@ create table if not exists public.availability_windows (
   id uuid primary key default gen_random_uuid(),
   starts_at timestamptz not null,
   ends_at timestamptz not null,
+  location text,
   created_at timestamptz not null default now(),
   constraint availability_window_order check (ends_at > starts_at)
 );
@@ -19,10 +20,14 @@ create table if not exists public.appointments (
   price_eur integer not null check (price_eur in (10, 15)),
   customer_name text not null check (char_length(customer_name) between 2 and 80),
   customer_phone text check (customer_phone is null or char_length(customer_phone) between 6 and 30),
+  location text,
   status text not null default 'confirmed' check (status in ('confirmed', 'cancelled')),
   created_at timestamptz not null default now(),
   constraint appointment_order check (ends_at > starts_at)
 );
+
+alter table public.availability_windows add column if not exists location text;
+alter table public.appointments add column if not exists location text;
 
 create table if not exists public.calendar_feed_tokens (
   user_id uuid primary key references public.owners (user_id) on delete cascade,
@@ -113,13 +118,16 @@ begin
 end;
 $$;
 
+drop function if exists public.get_calendar_feed_events(text);
+
 create or replace function public.get_calendar_feed_events(p_token text)
 returns table (
   id uuid,
   starts_at timestamptz,
   ends_at timestamptz,
   customer_name text,
-  service text
+  service text,
+  location text
 )
 language plpgsql
 stable
@@ -141,7 +149,8 @@ begin
     appointment.starts_at,
     appointment.ends_at,
     appointment.customer_name,
-    appointment.service
+    appointment.service,
+    appointment.location
   from public.appointments appointment
   where appointment.status = 'confirmed'
     and appointment.starts_at > now()
@@ -368,7 +377,8 @@ begin
     ends_at,
     service,
     price_eur,
-    customer_name
+    customer_name,
+    location
   )
   values (
     selected_window.id,
@@ -376,13 +386,16 @@ begin
     p_starts_at + duration,
     p_service,
     service_price,
-    trim(p_customer_name)
+    trim(p_customer_name),
+    selected_window.location
   )
   returning id into created_appointment_id;
 
   return created_appointment_id;
 end;
 $$;
+
+drop function if exists public.get_public_appointment_calendar_event(uuid);
 
 create or replace function public.get_public_appointment_calendar_event(p_appointment_id uuid)
 returns table (
@@ -391,7 +404,8 @@ returns table (
   ends_at timestamptz,
   customer_name text,
   service text,
-  price_eur integer
+  price_eur integer,
+  location text
 )
 language sql
 stable
@@ -404,7 +418,8 @@ as $$
     appointment.ends_at,
     appointment.customer_name,
     appointment.service,
-    appointment.price_eur
+    appointment.price_eur,
+    appointment.location
   from public.appointments appointment
   where appointment.id = p_appointment_id
     and appointment.status = 'confirmed';

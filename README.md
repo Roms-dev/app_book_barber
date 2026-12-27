@@ -21,6 +21,8 @@ Pour le calendrier iCloud, exécutez également une fois `supabase/migrations/20
 
 Pour supprimer une disponibilité qui avait déjà eu des réservations annulées, exécutez une fois `supabase/migrations/20261227_delete_availability_with_cancelled_appointments.sql` dans le **SQL Editor** Supabase. La suppression enlèvera aussi les réservations annulées associées, mais refusera de supprimer une plage ayant un rendez-vous confirmé.
 
+Pour saisir une adresse différente à chaque séance et l’ajouter au lieu du rendez-vous, exécutez une fois `supabase/migrations/20261227_session_locations.sql` dans le **SQL Editor** Supabase. Ensuite, renseignez l’adresse lors de la création de chaque plage ; elle sera copiée dans chaque réservation et ajoutée aux fiches calendrier directes et iCloud.
+
 ## GitHub et Vercel
 
 Le dépôt est connecté à Vercel. À chaque `git push` sur `main`, Vercel reconstruit et publie automatiquement le site. Il n’y a pas de variables d’environnement à recopier dans Vercel.

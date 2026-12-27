@@ -72,6 +72,7 @@ export default function AdminPage() {
   const [startMinute, setStartMinute] = useState("");
   const [endHour, setEndHour] = useState("");
   const [endMinute, setEndMinute] = useState("");
+  const [sessionLocation, setSessionLocation] = useState("");
   const [loading, setLoading] = useState(true);
   const [working, setWorking] = useState(false);
   const [message, setMessage] = useState("");
@@ -247,6 +248,11 @@ export default function AdminPage() {
       setIsError(true);
       return;
     }
+    if (!sessionLocation.trim()) {
+      setMessage("Saisissez l’adresse de cette séance.");
+      setIsError(true);
+      return;
+    }
 
     const overlappingWindow = availability.find((window) => {
       const existingStart = new Date(window.starts_at);
@@ -270,6 +276,7 @@ export default function AdminPage() {
       .insert({
         starts_at: startsAt.toISOString(),
         ends_at: endsAt.toISOString(),
+        location: sessionLocation.trim(),
       })
       .select("*")
       .single();
@@ -574,6 +581,18 @@ export default function AdminPage() {
                   </select>
                 </div>
               </div>
+              <div className="field session-location-field">
+                <label htmlFor="session-location">Adresse de la séance</label>
+                <input
+                  id="session-location"
+                  autoComplete="street-address"
+                  maxLength={300}
+                  placeholder="N° et rue, code postal, ville"
+                  required
+                  value={sessionLocation}
+                  onChange={(event) => setSessionLocation(event.target.value)}
+                />
+              </div>
               <button className="button" type="submit" disabled={working}>Ouvrir les créneaux</button>
             </form>
             <p className="muted-note">
@@ -592,6 +611,7 @@ export default function AdminPage() {
                 <div>
                   <strong>{formatDate(appointment.starts_at)} · {formatTime(appointment.starts_at)} — {serviceNames[appointment.service]}</strong>
                   <span>{appointment.customer_name} · {appointment.price_eur} € · confirmé</span>
+                  {appointment.location && <span>{appointment.location}</span>}
                 </div>
                 <button className="text-button" type="button" disabled={working} onClick={() => void handleCancelAppointment(appointment.id)}>
                   Annuler
@@ -611,6 +631,7 @@ export default function AdminPage() {
                 <div>
                   <strong>{formatDate(window.starts_at)}</strong>
                   <span>{formatTime(window.starts_at)} – {formatTime(window.ends_at)}</span>
+                  {window.location && <span>{window.location}</span>}
                 </div>
                 <button className="text-button" type="button" disabled={working} onClick={() => void handleDeleteAvailability(window.id)}>
                   Supprimer
