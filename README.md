@@ -18,6 +18,8 @@ Le schéma a été installé dans le projet Supabase et le compte du coiffeur do
 
 Après le déploiement du formulaire sans téléphone, exécutez une fois le script `supabase/migrations/20261227_name_only_bookings.sql` dans le **SQL Editor** Supabase. Il met à jour la fonction de réservation ; les éventuels numéros déjà enregistrés sont conservés.
 
+Pour gérer librement les prestations et leurs tarifs dans l’onglet **Coupes et tarifs** de `/admin`, exécutez une fois `supabase/migrations/20261227_manage_barber_services.sql` dans le **SQL Editor** Supabase avant de déployer cette version. Les prestations actuelles sont ajoutées au catalogue ; les anciennes réservations gardent leur nom et leur prix. Toutes les nouvelles prestations durent 30 minutes.
+
 Pour le calendrier iCloud, exécutez également une fois `supabase/migrations/20261227_icloud_calendar_subscription.sql` dans le **SQL Editor** Supabase. Ensuite, connectez-vous à `/admin`, créez le lien privé, puis ajoutez-le une seule fois sur l’iPhone dans **Réglages → Apps → Calendrier → Comptes Calendrier → Ajouter un compte → Autre → Ajouter un calendrier avec abonnement**. Le flux contient les rendez-vous confirmés à venir ; iCloud actualise les calendriers abonnés selon son propre délai, qui n’est pas garanti instantané. Le lien donne accès aux détails des rendez-vous : gardez-le privé. Le bouton de révocation invalide l’ancien lien.
 
 Pour supprimer une disponibilité qui avait déjà eu des réservations annulées, exécutez une fois `supabase/migrations/20261227_delete_availability_with_cancelled_appointments.sql` dans le **SQL Editor** Supabase. La suppression enlèvera aussi les réservations annulées associées, mais refusera de supprimer une plage ayant un rendez-vous confirmé.
@@ -42,8 +44,7 @@ git push
 
 - Dans `/admin`, le coiffeur choisit une date sur le calendrier, puis ouvre une plage avec une heure de début et de fin réglées par pas de 15 minutes. Les jours déjà ouverts sont repérés sur le calendrier.
 - Sur la page publique, les jours proposant des rendez-vous sont surlignés. Le client choisit un jour, puis une heure de départ parmi les créneaux libres, affichés toutes les 30 minutes.
-- Les créneaux proposés commencent toutes les 30 minutes.
-- Une coupe dure 30 minutes ; une coupe + barbe dure 45 minutes.
+- Les créneaux proposés commencent toutes les 30 minutes. Chaque prestation configurée par le coiffeur dure 30 minutes.
 - Après la réservation, le client peut ouvrir un formulaire Google Agenda prérempli ou ouvrir une fiche iCalendar `.ics` individuelle. Cette fiche ne contient que le rendez-vous réservé et ne nécessite pas de souscrire au calendrier iCloud du coiffeur. iOS et les agendas mobiles demandent une confirmation avant l’ajout. La migration `supabase/migrations/20261227_single_appointment_calendar_link.sql` doit être exécutée une fois dans Supabase.
 - Le calendrier iCloud du coiffeur est un abonnement en lecture seule : les rendez-vous confirmés apparaissent lors des actualisations périodiques d’Apple et les rendez-vous annulés en sont retirés après actualisation.
 - Le formulaire client demande uniquement le nom et le prénom, sans numéro de téléphone.

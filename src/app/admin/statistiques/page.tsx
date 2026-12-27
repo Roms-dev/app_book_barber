@@ -6,7 +6,7 @@ import { getSupabaseClient } from "@/lib/supabase";
 
 type RevenueAppointment = {
   starts_at: string;
-  service: "coupe" | "coupe_barbe";
+  service: string;
   price_eur: number;
 };
 
@@ -25,10 +25,7 @@ const periodOptions: { id: RevenuePeriod; label: string }[] = [
   { id: "month", label: "Par mois" },
 ];
 
-const serviceDetails = {
-  coupe: { label: "Coupe", color: "#45634d" },
-  coupe_barbe: { label: "Coupe + barbe", color: "#c28b45" },
-} as const;
+const serviceColors = ["#45634d", "#c28b45", "#7387a6", "#9b6b82", "#5a9a94", "#8571a7"];
 
 const currencyFormatter = new Intl.NumberFormat("fr-FR", {
   style: "currency",
@@ -198,20 +195,18 @@ function RevenueBarChart({
 }
 
 function ServicePieChart({ appointments }: { appointments: RevenueAppointment[] }) {
-  const counts = appointments.reduce(
-    (result, appointment) => {
-      result[appointment.service] += 1;
-      return result;
-    },
-    { coupe: 0, coupe_barbe: 0 },
-  );
+  const counts = appointments.reduce<Record<string, number>>((result, appointment) => {
+    result[appointment.service] = (result[appointment.service] ?? 0) + 1;
+    return result;
+  }, {});
   const total = appointments.length;
   const circumference = 2 * Math.PI * 58;
   let consumedLength = 0;
-  const segments = (Object.keys(serviceDetails) as (keyof typeof serviceDetails)[]).map((service) => {
+  const services = Object.keys(counts);
+  const segments = services.map((service, index) => {
     const count = counts[service];
     const length = total ? (count / total) * circumference : 0;
-    const segment = { service, count, length, offset: consumedLength };
+    const segment = { service, count, length, offset: consumedLength, color: serviceColors[index % serviceColors.length] };
     consumedLength += length;
     return segment;
   });
@@ -233,11 +228,11 @@ function ServicePieChart({ appointments }: { appointments: RevenueAppointment[] 
               cx="90"
               cy="90"
               r="58"
-              stroke={serviceDetails[segment.service].color}
+              stroke={segment.color}
               strokeDasharray={`${segment.length} ${circumference - segment.length}`}
               strokeDashoffset={-segment.offset}
             >
-              <title>{`${serviceDetails[segment.service].label} : ${segment.count} rendez-vous`}</title>
+              <title>{`${segment.service} : ${segment.count} rendez-vous`}</title>
             </circle>
           )
         ))}
@@ -245,7 +240,7 @@ function ServicePieChart({ appointments }: { appointments: RevenueAppointment[] 
         <text className="pie-total-label" x="90" y="106" textAnchor="middle">rendez-vous</text>
       </svg>
       <div className="service-pie-legend">
-        {(Object.keys(serviceDetails) as (keyof typeof serviceDetails)[]).map((service) => {
+        {services.map((service, index) => {
           const count = counts[service];
           const share = total ? Math.round((count / total) * 100) : 0;
           const revenue = appointments
@@ -254,8 +249,8 @@ function ServicePieChart({ appointments }: { appointments: RevenueAppointment[] 
           return (
             <div className="service-legend-item" key={service}>
               <span className="service-legend-name">
-                <i style={{ backgroundColor: serviceDetails[service].color }} aria-hidden="true" />
-                {serviceDetails[service].label}
+                <i style={{ backgroundColor: serviceColors[index % serviceColors.length] }} aria-hidden="true" />
+                {service}
               </span>
               <strong>{share}%</strong>
               <small>{count} {count === 1 ? "réservation" : "réservations"} · {currencyFormatter.format(revenue)}</small>

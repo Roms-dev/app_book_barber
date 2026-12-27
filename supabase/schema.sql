@@ -16,8 +16,8 @@ create table if not exists public.appointments (
   window_id uuid not null references public.availability_windows (id),
   starts_at timestamptz not null,
   ends_at timestamptz not null,
-  service text not null check (service in ('coupe', 'coupe_barbe')),
-  price_eur integer not null check (price_eur in (10, 15)),
+  service text not null,
+  price_eur integer not null check (price_eur between 1 and 1000),
   customer_name text not null check (char_length(customer_name) between 2 and 80),
   customer_phone text check (customer_phone is null or char_length(customer_phone) between 6 and 30),
   location text,
@@ -44,6 +44,40 @@ create table if not exists public.barber_locations (
   constraint barber_locations_user_address_unique unique (user_id, address)
 );
 
+create table if not exists public.barber_services (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.owners (user_id) on delete cascade,
+  name text not null check (char_length(trim(name)) between 1 and 100),
+  price_eur integer not null check (price_eur between 1 and 1000),
+  is_active boolean not null default true,
+  created_at timestamptz not null default now(),
+  constraint barber_services_user_name_unique unique (user_id, name)
+);
+
+insert into public.barber_services (user_id, name, price_eur)
+select owner_record.user_id, service.name, service.price_eur
+from public.owners as owner_record
+cross join (
+  values ('Coupe'::text, 10), ('Coupe + barbe'::text, 15)
+) as service(name, price_eur)
+on conflict (user_id, name) do nothing;
+
+alter table public.appointments
+  drop constraint if exists appointments_service_check;
+alter table public.appointments
+  drop constraint if exists appointments_price_eur_check;
+alter table public.appointments
+  drop constraint if exists appointments_price_eur_range_check;
+alter table public.appointments
+  add constraint appointments_price_eur_range_check check (price_eur between 1 and 1000);
+
+update public.appointments
+set service = case service
+  when 'coupe' then 'Coupe'
+  when 'coupe_barbe' then 'Coupe + barbe'
+  else service
+end;
+
 alter table public.appointments
   alter column customer_phone drop not null;
 
@@ -52,6 +86,10 @@ revoke all on public.calendar_feed_tokens from public, anon, authenticated;
 alter table public.barber_locations enable row level security;
 revoke all on public.barber_locations from public, anon, authenticated;
 grant select, insert, delete on public.barber_locations to authenticated;
+alter table public.barber_services enable row level security;
+revoke all on public.barber_services from public, anon, authenticated;
+grant select on public.barber_services to anon, authenticated;
+grant insert, update, delete on public.barber_services to authenticated;
 
 create index if not exists availability_windows_starts_at_idx
   on public.availability_windows (starts_at);
@@ -226,6 +264,21 @@ create policy "Owner can manage saved locations"
   using (user_id = (select auth.uid()) and public.is_owner())
   with check (user_id = (select auth.uid()) and public.is_owner());
 
+drop policy if exists "Public can read active barber services" on public.barber_services;
+create policy "Public can read active barber services"
+  on public.barber_services
+  for select
+  to anon, authenticated
+  using (is_active or public.is_owner());
+
+drop policy if exists "Owner can manage barber services" on public.barber_services;
+create policy "Owner can manage barber services"
+  on public.barber_services
+  for all
+  to authenticated
+  using (user_id = (select auth.uid()) and public.is_owner())
+  with check (user_id = (select auth.uid()) and public.is_owner());
+
 insert into public.barber_locations (user_id, name, address)
 select owner_record.user_id, legacy.address, legacy.address
 from public.owners as owner_record
@@ -310,15 +363,14 @@ language plpgsql
 security definer
 set search_path = public, pg_temp
 as $$
-declare
-  duration interval;
 begin
-  if p_service = 'coupe' then
-    duration := interval '30 minutes';
-  elsif p_service = 'coupe_barbe' then
-    duration := interval '45 minutes';
-  else
-    raise exception 'Prestation inconnue.';
+  if not exists (
+    select 1
+    from public.barber_services service
+    where service.id::text = p_service
+      and service.is_active
+  ) then
+    raise exception 'Prestation inconnue ou indisponible.';
   end if;
 
   return query
@@ -326,7 +378,7 @@ begin
   from public.availability_windows w
   cross join lateral generate_series(
     w.starts_at,
-    w.ends_at - duration,
+    w.ends_at - interval '30 minutes',
     interval '30 minutes'
   ) as generated(slot_start)
   where w.ends_at > now()
@@ -335,7 +387,7 @@ begin
       select 1
       from public.appointments booked
       where booked.status = 'confirmed'
-        and booked.starts_at < generated.slot_start + duration
+        and booked.starts_at < generated.slot_start + interval '30 minutes'
         and booked.ends_at > generated.slot_start
     )
   order by generated.slot_start;
@@ -357,18 +409,18 @@ set search_path = public, pg_temp
 as $$
 declare
   selected_window public.availability_windows%rowtype;
-  duration interval;
-  service_price integer;
+  selected_service public.barber_services%rowtype;
+  duration interval := interval '30 minutes';
   created_appointment_id uuid;
 begin
-  if p_service = 'coupe' then
-    duration := interval '30 minutes';
-    service_price := 10;
-  elsif p_service = 'coupe_barbe' then
-    duration := interval '45 minutes';
-    service_price := 15;
-  else
-    raise exception 'Prestation inconnue.';
+  select *
+  into selected_service
+  from public.barber_services
+  where id::text = p_service
+    and is_active;
+
+  if not found then
+    raise exception 'Prestation inconnue ou indisponible.';
   end if;
 
   if char_length(trim(coalesce(p_customer_name, ''))) not between 2 and 80 then
@@ -414,8 +466,8 @@ begin
     selected_window.id,
     p_starts_at,
     p_starts_at + duration,
-    p_service,
-    service_price,
+    selected_service.name,
+    selected_service.price_eur,
     trim(p_customer_name),
     selected_window.location
   )

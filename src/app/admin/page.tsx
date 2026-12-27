@@ -11,11 +11,7 @@ import { BARBER_LOGIN_EMAIL, getSupabaseClient } from "@/lib/supabase";
 type Availability = Database["public"]["Tables"]["availability_windows"]["Row"];
 type Appointment = Database["public"]["Tables"]["appointments"]["Row"];
 type SavedLocation = Database["public"]["Tables"]["barber_locations"]["Row"];
-
-const serviceNames = {
-  coupe: "Coupe",
-  coupe_barbe: "Coupe + barbe",
-} as const;
+type BarberService = Database["public"]["Tables"]["barber_services"]["Row"];
 
 function formatDate(value: string) {
   return new Intl.DateTimeFormat("fr-FR", {
@@ -33,7 +29,7 @@ function formatTime(value: string) {
 }
 
 async function loadAdminData(client: NonNullable<ReturnType<typeof getSupabaseClient>>) {
-  const [availabilityResult, appointmentResult, locationResult] = await Promise.all([
+  const [availabilityResult, appointmentResult, locationResult, serviceResult] = await Promise.all([
     client
       .from("availability_windows")
       .select("*")
@@ -49,15 +45,21 @@ async function loadAdminData(client: NonNullable<ReturnType<typeof getSupabaseCl
       .from("barber_locations")
       .select("*")
       .order("name", { ascending: true }),
+    client
+      .from("barber_services")
+      .select("*")
+      .order("name", { ascending: true }),
   ]);
 
   if (availabilityResult.error) throw new Error(availabilityResult.error.message);
   if (appointmentResult.error) throw new Error(appointmentResult.error.message);
   if (locationResult.error) throw new Error(locationResult.error.message);
+  if (serviceResult.error) throw new Error(serviceResult.error.message);
   return {
     availability: availabilityResult.data,
     appointments: appointmentResult.data,
     savedLocations: locationResult.data,
+    services: serviceResult.data,
   };
 }
 
@@ -67,6 +69,7 @@ export default function AdminPage() {
   const [availability, setAvailability] = useState<Availability[]>([]);
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [savedLocations, setSavedLocations] = useState<SavedLocation[]>([]);
+  const [barberServices, setBarberServices] = useState<BarberService[]>([]);
   const [calendarToken, setCalendarToken] = useState("");
   const [calendarFeedUrl, setCalendarFeedUrl] = useState("");
   const [calendarError, setCalendarError] = useState("");
@@ -83,6 +86,12 @@ export default function AdminPage() {
   const [sessionLocation, setSessionLocation] = useState("");
   const [newLocationName, setNewLocationName] = useState("");
   const [newLocationAddress, setNewLocationAddress] = useState("");
+  const [newServiceName, setNewServiceName] = useState("");
+  const [newServicePrice, setNewServicePrice] = useState("");
+  const [servicesWorking, setServicesWorking] = useState(false);
+  const [serviceMessage, setServiceMessage] = useState("");
+  const [isServiceError, setIsServiceError] = useState(false);
+  const [activeAdminTab, setActiveAdminTab] = useState<"planning" | "services">("planning");
   const [locationsWorking, setLocationsWorking] = useState(false);
   const [locationMessage, setLocationMessage] = useState("");
   const [isLocationError, setIsLocationError] = useState(false);
@@ -140,6 +149,7 @@ export default function AdminPage() {
           setAvailability(data.availability);
           setAppointments(data.appointments);
           setSavedLocations(data.savedLocations);
+          setBarberServices(data.services);
         }
       } catch {
         if (active) {
@@ -163,6 +173,7 @@ export default function AdminPage() {
       setAvailability(data.availability);
       setAppointments(data.appointments);
       setSavedLocations(data.savedLocations);
+      setBarberServices(data.services);
     } catch {
       setMessage("La modification a peut-être été enregistrée, mais le planning n’a pas pu être actualisé.");
       setIsError(true);
@@ -214,6 +225,7 @@ export default function AdminPage() {
       setAvailability(result.availability);
       setAppointments(result.appointments);
       setSavedLocations(result.savedLocations);
+      setBarberServices(result.services);
     } catch {
       setMessage("Connecté, mais impossible de charger le planning. Vérifiez les règles Supabase.");
       setIsError(true);
@@ -380,6 +392,101 @@ export default function AdminPage() {
     setLocationsWorking(false);
   }
 
+  async function handleAddService(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!supabase || !user) return;
+    const name = newServiceName.trim();
+    const price = Number(newServicePrice);
+    if (!name || !Number.isInteger(price) || price < 1 || price > 1000) {
+      setServiceMessage("Indiquez un nom et un prix entier entre 1 € et 1 000 €.");
+      setIsServiceError(true);
+      return;
+    }
+
+    setServicesWorking(true);
+    setServiceMessage("");
+    const { data: createdService, error } = await supabase
+      .from("barber_services")
+      .insert({ user_id: user.id, name, price_eur: price })
+      .select("*")
+      .single();
+    if (error) {
+      setServiceMessage(
+        error.code === "23505"
+          ? "Une prestation porte déjà ce nom."
+          : `Impossible d’ajouter cette prestation : ${error.message}`,
+      );
+      setIsServiceError(true);
+    } else {
+      setBarberServices((current) =>
+        [...current, createdService].sort((left, right) => left.name.localeCompare(right.name, "fr")),
+      );
+      setNewServiceName("");
+      setNewServicePrice("");
+      setServiceMessage("Prestation ajoutée. Elle est maintenant proposée aux clients.");
+      setIsServiceError(false);
+    }
+    setServicesWorking(false);
+  }
+
+  async function handleUpdateService(event: FormEvent<HTMLFormElement>, service: BarberService) {
+    event.preventDefault();
+    if (!supabase) return;
+    const formData = new FormData(event.currentTarget);
+    const name = String(formData.get("service-name") ?? "").trim();
+    const price = Number(formData.get("service-price"));
+    if (!name || !Number.isInteger(price) || price < 1 || price > 1000) {
+      setServiceMessage("Indiquez un nom et un prix entier entre 1 € et 1 000 €.");
+      setIsServiceError(true);
+      return;
+    }
+
+    setServicesWorking(true);
+    setServiceMessage("");
+    const { data: updatedService, error } = await supabase
+      .from("barber_services")
+      .update({ name, price_eur: price })
+      .eq("id", service.id)
+      .select("*")
+      .single();
+    if (error) {
+      setServiceMessage(
+        error.code === "23505"
+          ? "Une prestation porte déjà ce nom."
+          : `Impossible de modifier cette prestation : ${error.message}`,
+      );
+      setIsServiceError(true);
+    } else {
+      setBarberServices((current) =>
+        current
+          .map((item) => item.id === service.id ? updatedService : item)
+          .sort((left, right) => left.name.localeCompare(right.name, "fr")),
+      );
+      setServiceMessage("Prestation et prix mis à jour.");
+      setIsServiceError(false);
+    }
+    setServicesWorking(false);
+  }
+
+  async function handleDeleteService(service: BarberService) {
+    if (!supabase || !window.confirm(`Supprimer « ${service.name} » ? Les rendez-vous déjà enregistrés garderont leur nom et leur prix.`)) return;
+    setServicesWorking(true);
+    setServiceMessage("");
+    const { error } = await supabase
+      .from("barber_services")
+      .delete()
+      .eq("id", service.id);
+    if (error) {
+      setServiceMessage(`Impossible de supprimer cette prestation : ${error.message}`);
+      setIsServiceError(true);
+    } else {
+      setBarberServices((current) => current.filter((item) => item.id !== service.id));
+      setServiceMessage("Prestation supprimée. Les rendez-vous déjà réservés ne sont pas modifiés.");
+      setIsServiceError(false);
+    }
+    setServicesWorking(false);
+  }
+
   async function handleDeleteAvailability(id: string) {
     if (!supabase) return;
     setWorking(true);
@@ -431,6 +538,7 @@ export default function AdminPage() {
     setAvailability([]);
     setAppointments([]);
     setSavedLocations([]);
+    setBarberServices([]);
     setCalendarToken("");
     setCalendarFeedUrl("");
     setCalendarError("");
@@ -514,6 +622,26 @@ export default function AdminPage() {
         </div>
       </div>
 
+      <div className="admin-tabs" aria-label="Gestion de l’espace coiffeur">
+        <button
+          className="admin-tab"
+          type="button"
+          aria-pressed={activeAdminTab === "planning"}
+          onClick={() => setActiveAdminTab("planning")}
+        >
+          Planning
+        </button>
+        <button
+          className="admin-tab"
+          type="button"
+          aria-pressed={activeAdminTab === "services"}
+          onClick={() => setActiveAdminTab("services")}
+        >
+          Coupes et tarifs
+        </button>
+      </div>
+
+      {activeAdminTab === "planning" && <div>
       <section className="card admin-card">
         <h2>Changer le mot de passe</h2>
         <p className="muted-note" style={{ margin: "-7px 0 18px" }}>
@@ -547,6 +675,7 @@ export default function AdminPage() {
           <button className="button" type="submit" disabled={working}>Mettre à jour</button>
         </form>
       </section>
+
 
       <section className="card admin-card">
         <h2>Calendrier iCloud</h2>
@@ -632,7 +761,94 @@ export default function AdminPage() {
           <p className={`inline-message ${isLocationError ? "error" : "success"}`} role="status">{locationMessage}</p>
         )}
       </section>
+      </div>}
 
+      {activeAdminTab === "services" && <div>
+      <section className="card admin-card">
+        <h2>Mes coupes et tarifs</h2>
+        <p className="muted-note" style={{ margin: "-7px 0 18px" }}>
+          Toutes les prestations durent 30 minutes. Les modifications de prix s’appliquent aux nouvelles réservations ; celles déjà confirmées gardent leur tarif.
+        </p>
+        <form className="admin-form service-create-form" onSubmit={(event) => void handleAddService(event)}>
+          <div className="field">
+            <label htmlFor="new-service-name">Nom de la prestation</label>
+            <input
+              id="new-service-name"
+              maxLength={100}
+              placeholder="Ex. Coupe enfant"
+              required
+              value={newServiceName}
+              onChange={(event) => setNewServiceName(event.target.value)}
+            />
+          </div>
+          <div className="field">
+            <label htmlFor="new-service-price">Prix en euros</label>
+            <input
+              id="new-service-price"
+              type="number"
+              min={1}
+              max={1000}
+              step={1}
+              placeholder="Ex. 12"
+              required
+              value={newServicePrice}
+              onChange={(event) => setNewServicePrice(event.target.value)}
+            />
+          </div>
+          <button className="button" type="submit" disabled={servicesWorking}>Ajouter</button>
+        </form>
+        {barberServices.length ? (
+          <div className="admin-list service-admin-list">
+            {barberServices.map((service) => (
+              <form
+                className="service-admin-row"
+                key={service.id}
+                onSubmit={(event) => void handleUpdateService(event, service)}
+              >
+                <div className="field">
+                  <label htmlFor={`service-name-${service.id}`}>Nom</label>
+                  <input
+                    id={`service-name-${service.id}`}
+                    name="service-name"
+                    maxLength={100}
+                    required
+                    defaultValue={service.name}
+                  />
+                </div>
+                <div className="field service-price-input">
+                  <label htmlFor={`service-price-${service.id}`}>Prix (€)</label>
+                  <input
+                    id={`service-price-${service.id}`}
+                    name="service-price"
+                    type="number"
+                    min={1}
+                    max={1000}
+                    step={1}
+                    required
+                    defaultValue={service.price_eur}
+                  />
+                </div>
+                <span className="service-duration">30 min</span>
+                <button className="button service-save-button" type="submit" disabled={servicesWorking}>Enregistrer</button>
+                <button
+                  className="text-button"
+                  type="button"
+                  disabled={servicesWorking}
+                  onClick={() => void handleDeleteService(service)}
+                >
+                  Supprimer
+                </button>
+              </form>
+            ))}
+          </div>
+        ) : <p className="muted-note">Aucune prestation. Ajoutez-en une pour permettre aux clients de réserver.</p>}
+        {serviceMessage && (
+          <p className={`inline-message ${isServiceError ? "error" : "success"}`} role="status">{serviceMessage}</p>
+        )}
+      </section>
+      </div>}
+
+      {activeAdminTab === "planning" && <div>
       <section className="card admin-card">
         <h2>Ajouter une disponibilité</h2>
         <p className="muted-note" style={{ margin: "-7px 0 18px" }}>
@@ -745,7 +961,7 @@ export default function AdminPage() {
             {appointments.map((appointment) => (
               <div className="admin-row" key={appointment.id}>
                 <div>
-                  <strong>{formatDate(appointment.starts_at)} · {formatTime(appointment.starts_at)} — {serviceNames[appointment.service]}</strong>
+                  <strong>{formatDate(appointment.starts_at)} · {formatTime(appointment.starts_at)} — {appointment.service}</strong>
                   <span>{appointment.customer_name} · {appointment.price_eur} € · confirmé</span>
                   {appointment.location && <span>{appointment.location}</span>}
                 </div>
@@ -777,6 +993,7 @@ export default function AdminPage() {
           </div>
         ) : <p className="muted-note">Aucune disponibilité ouverte.</p>}
       </section>
+      </div>}
 
       {message && <p className={`inline-message ${isError ? "error" : "success"}`} role="status">{message}</p>}
     </main>

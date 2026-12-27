@@ -39,7 +39,7 @@ export type Database = {
           window_id: string;
           starts_at: string;
           ends_at: string;
-          service: "coupe" | "coupe_barbe";
+          service: string;
           price_eur: number;
           customer_name: string;
           customer_phone: string | null;
@@ -52,7 +52,7 @@ export type Database = {
           window_id: string;
           starts_at: string;
           ends_at: string;
-          service: "coupe" | "coupe_barbe";
+          service: string;
           price_eur: number;
           customer_name: string;
           customer_phone?: string | null;
@@ -65,7 +65,7 @@ export type Database = {
           window_id?: string;
           starts_at?: string;
           ends_at?: string;
-          service?: "coupe" | "coupe_barbe";
+          service?: string;
           price_eur?: number;
           customer_name?: string;
           customer_phone?: string | null;
@@ -131,6 +131,33 @@ export type Database = {
         };
         Relationships: [];
       };
+      barber_services: {
+        Row: {
+          id: string;
+          user_id: string;
+          name: string;
+          price_eur: number;
+          is_active: boolean;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          name: string;
+          price_eur: number;
+          is_active?: boolean;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          name?: string;
+          price_eur?: number;
+          is_active?: boolean;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
     };
     Views: Record<string, never>;
     Functions: {
@@ -167,7 +194,7 @@ export type Database = {
           starts_at: string;
           ends_at: string;
           customer_name: string;
-          service: "coupe" | "coupe_barbe";
+          service: string;
           price_eur: number;
           location: string | null;
         }[];
@@ -179,7 +206,7 @@ export type Database = {
           starts_at: string;
           ends_at: string;
           customer_name: string;
-          service: "coupe" | "coupe_barbe";
+          service: string;
           location: string | null;
         }[];
       };

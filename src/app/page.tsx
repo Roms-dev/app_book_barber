@@ -7,7 +7,7 @@ import MonthCalendar from "@/components/MonthCalendar";
 import { localDateKey } from "@/lib/dates";
 import { getSupabaseClient } from "@/lib/supabase";
 
-type Service = "coupe" | "coupe_barbe";
+type Service = { id: string; label: string; price: number; duration: 30 };
 type AvailableSlot = { window_id: string; starts_at: string; location: string | null };
 type BookingConfirmation = {
   slot: AvailableSlot;
@@ -15,11 +15,6 @@ type BookingConfirmation = {
   customerName: string;
   appointmentId: string;
 };
-
-const services: { id: Service; label: string; price: number; duration: number }[] = [
-  { id: "coupe", label: "Coupe", price: 10, duration: 30 },
-  { id: "coupe_barbe", label: "Coupe + barbe", price: 15, duration: 45 },
-];
 
 function dateLabel(value: string, weekday = false) {
   return new Intl.DateTimeFormat("fr-FR", {
@@ -37,11 +32,10 @@ function timeLabel(value: string) {
 }
 
 function googleCalendarUrl(booking: BookingConfirmation) {
-  const serviceDetails = services.find((service) => service.id === booking.service)!;
   const startsAt = new Date(booking.slot.starts_at);
-  const endsAt = new Date(startsAt.getTime() + serviceDetails.duration * 60_000);
+  const endsAt = new Date(startsAt.getTime() + booking.service.duration * 60_000);
   const googleDate = (date: Date) => date.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
-  const details = `${serviceDetails.label} · ${serviceDetails.price} € en espèces\nRéservation au nom de ${booking.customerName}`;
+  const details = `${booking.service.label} · ${booking.service.price} € en espèces\nRéservation au nom de ${booking.customerName}`;
   const params = new URLSearchParams({
     action: "TEMPLATE",
     text: "RDV Coiffeur - Benjamin",
@@ -54,16 +48,19 @@ function googleCalendarUrl(booking: BookingConfirmation) {
 
 export default function Home() {
   const supabase = useMemo(() => getSupabaseClient(), []);
-  const [service, setService] = useState<Service>("coupe");
+  const [services, setServices] = useState<Service[]>([]);
+  const [service, setService] = useState("");
   const [slots, setSlots] = useState<AvailableSlot[]>([]);
   const [selectedDate, setSelectedDate] = useState("");
   const [selectedSlot, setSelectedSlot] = useState<AvailableSlot | null>(null);
   const [customerName, setCustomerName] = useState("");
   const [loadingSlots, setLoadingSlots] = useState(true);
+  const [loadingServices, setLoadingServices] = useState(true);
+  const [serviceError, setServiceError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState("");
   const [confirmation, setConfirmation] = useState<BookingConfirmation | null>(null);
-  const selectedService = services.find((item) => item.id === service)!;
+  const selectedService = services.find((item) => item.id === service);
   const slotCounts = slots.reduce<Record<string, number>>((counts, slot) => {
     const date = localDateKey(new Date(slot.starts_at));
     counts[date] = (counts[date] ?? 0) + 1;
@@ -75,11 +72,60 @@ export default function Home() {
   useEffect(() => {
     let active = true;
 
+    async function loadServices() {
+      if (!supabase) {
+        setServiceError("Le service de réservation n’est pas configuré.");
+        setLoadingServices(false);
+        return;
+      }
+
+      const { data, error } = await supabase
+        .from("barber_services")
+        .select("id, name, price_eur")
+        .eq("is_active", true)
+        .order("name", { ascending: true });
+
+      if (!active) return;
+      if (error) {
+        setServiceError("Impossible de charger les prestations. Réessayez plus tard.");
+        setServices([]);
+      } else {
+        const availableServices = data.map((item) => ({
+          id: item.id,
+          label: item.name,
+          price: item.price_eur,
+          duration: 30 as const,
+        }));
+        setServices(availableServices);
+        setService((current) =>
+          availableServices.some((item) => item.id === current)
+            ? current
+            : availableServices[0]?.id ?? "",
+        );
+        setServiceError("");
+      }
+      setLoadingServices(false);
+    }
+
+    void loadServices();
+    return () => {
+      active = false;
+    };
+  }, [supabase]);
+
+  useEffect(() => {
+    let active = true;
+
     async function loadSlots() {
       setLoadingSlots(true);
       setMessage("");
       setSelectedSlot(null);
       if (!supabase) {
+        setSlots([]);
+        setLoadingSlots(false);
+        return;
+      }
+      if (!service) {
         setSlots([]);
         setLoadingSlots(false);
         return;
@@ -135,12 +181,16 @@ export default function Home() {
       setMessage("Choisissez un créneau disponible avant de confirmer.");
       return;
     }
+    if (!selectedService) {
+      setMessage("Choisissez une prestation disponible avant de confirmer.");
+      return;
+    }
 
     setSubmitting(true);
     const { data: appointmentId, error } = await supabase.rpc("book_appointment", {
       p_window_id: selectedSlot.window_id,
       p_starts_at: selectedSlot.starts_at,
-      p_service: service,
+      p_service: selectedService.id,
       p_customer_name: customerName.trim(),
     });
 
@@ -156,7 +206,7 @@ export default function Home() {
 
     const booking = {
       slot: selectedSlot,
-      service,
+      service: selectedService,
       customerName: customerName.trim(),
       appointmentId,
     };
@@ -164,7 +214,7 @@ export default function Home() {
     setSelectedSlot(null);
     setCustomerName("");
     const { data: refreshedSlots, error: refreshError } = await supabase.rpc("get_available_starts", {
-      p_service: service,
+      p_service: selectedService.id,
     });
     if (refreshError) {
       setMessage("Réservation confirmée, mais impossible d’actualiser les créneaux. Rechargez la page.");
@@ -215,27 +265,37 @@ export default function Home() {
           <div className="booking-grid">
             <form className="card booking-card" onSubmit={handleBooking}>
               <p className="step-label"><span className="step-number">1</span> Choisissez votre prestation</p>
-              <div className="service-options">
-                {services.map((item) => (
-                  <button
-                    className="service-option"
-                    type="button"
-                    key={item.id}
-                    aria-pressed={service === item.id}
-                    onClick={() => {
-                      setService(item.id);
-                      setConfirmation(null);
-                    }}
-                  >
-                    <span className="service-name">{item.label}</span>
-                    <span className="service-price">{item.price} €</span>
-                  </button>
-                ))}
-              </div>
+              {loadingServices ? (
+                <p className="muted-note">Chargement des prestations…</p>
+              ) : serviceError ? (
+                <p className="inline-message error" role="status">{serviceError}</p>
+              ) : services.length ? (
+                <div className="service-options">
+                  {services.map((item) => (
+                    <button
+                      className="service-option"
+                      type="button"
+                      key={item.id}
+                      aria-pressed={service === item.id}
+                      onClick={() => {
+                        setService(item.id);
+                        setConfirmation(null);
+                      }}
+                    >
+                      <span className="service-name">{item.label}</span>
+                      <span className="service-price">{item.price} €</span>
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <p className="muted-note">Aucune prestation n’est proposée pour le moment.</p>
+              )}
 
               <p className="step-label"><span className="step-number">2</span> Choisissez le jour et l’heure</p>
-              {loadingSlots ? (
+              {loadingServices || loadingSlots ? (
                 <p className="muted-note">Recherche des créneaux disponibles…</p>
+              ) : !services.length ? (
+                <p className="muted-note">Les réservations seront disponibles dès qu’une prestation sera ajoutée.</p>
               ) : (
                 <div className="customer-calendar">
                   <MonthCalendar
@@ -317,8 +377,8 @@ export default function Home() {
                     onChange={(event) => setCustomerName(event.target.value)}
                   />
                 </div>
-                <button className="button full-width" type="submit" disabled={!supabase || !selectedSlot || submitting}>
-                  {submitting ? "Réservation en cours…" : `Confirmer — ${selectedService.price} €`}
+                <button className="button full-width" type="submit" disabled={!supabase || !selectedService || !selectedSlot || submitting}>
+                  {submitting ? "Réservation en cours…" : `Confirmer — ${selectedService?.price ?? 0} €`}
                 </button>
                 <p className="muted-note" style={{ margin: "-4px 0 0" }}>
                   Votre nom est utilisé uniquement pour identifier ce rendez-vous.
@@ -338,7 +398,7 @@ export default function Home() {
                     sizes="(max-width: 700px) 100vw, 600px"
                   />
                   <p>
-                    {selectedService.label} · {dateLabel(confirmation.slot.starts_at)} à {timeLabel(confirmation.slot.starts_at)} · {selectedService.price} € en espèces.
+                    {confirmation.service.label} · {dateLabel(confirmation.slot.starts_at)} à {timeLabel(confirmation.slot.starts_at)} · {confirmation.service.price} € en espèces.
                   </p>
                   <p>Ajoutez uniquement ce rendez-vous à votre agenda : aucun abonnement à un calendrier n’est nécessaire.</p>
                   <div className="calendar-add-actions">
@@ -369,8 +429,9 @@ export default function Home() {
             <aside className="card side-card" aria-label="Informations pratiques">
               <p className="eyebrow">Prestations</p>
               <h3>Simple et sans surprise.</h3>
-              <div className="price-row"><span>Coupe</span><strong>10 €</strong></div>
-              <div className="price-row"><span>Coupe + barbe</span><strong>15 €</strong></div>
+              {services.map((item) => (
+                <div className="price-row" key={item.id}><span>{item.label}</span><strong>{item.price} €</strong></div>
+              ))}
               <div className="cash-note">Paiement uniquement en espèces, à régler sur place après la prestation.</div>
               <div className="info-line"><span className="info-icon">✳</span><span>Votre réservation est prise en compte immédiatement.</span></div>
               <div className="info-line"><span className="info-icon">✳</span><span>Un rappel d’une heure est inclus si vous ajoutez le rendez-vous à votre calendrier.</span></div>

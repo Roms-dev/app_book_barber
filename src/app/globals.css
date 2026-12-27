@@ -1074,7 +1074,31 @@ input:focus-visible {
   letter-spacing: -0.03em;
 }
 
+.admin-tabs {
+  display: flex;
+  gap: 8px;
+  margin: 22px 0 4px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
 
+.admin-tab {
+  padding: 10px 15px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: white;
+  color: var(--muted);
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.admin-tab[aria-pressed="true"] {
+  border-color: var(--green);
+  background: var(--green);
+  color: white;
+}
 
 .admin-form {
   display: grid;
@@ -1124,6 +1148,38 @@ input:focus-visible {
 .admin-list {
   display: grid;
   gap: 8px;
+}
+
+.service-create-form {
+  grid-template-columns: minmax(180px, 1.2fr) minmax(120px, 0.8fr) auto;
+  margin-bottom: 18px;
+}
+
+.service-admin-list {
+  gap: 12px;
+}
+
+.service-admin-row {
+  display: grid;
+  grid-template-columns: minmax(180px, 1.4fr) minmax(100px, 0.7fr) auto auto auto;
+  align-items: end;
+  gap: 12px;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+}
+
+.service-admin-row .field {
+  margin: 0;
+}
+
+.service-duration {
+  padding-bottom: 12px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.service-save-button {
+  white-space: nowrap;
 }
 
 .admin-row {
@@ -1294,6 +1350,32 @@ input:focus-visible {
 
   .admin-form {
     grid-template-columns: 1fr 1fr;
+  }
+
+  .service-create-form {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .service-create-form .field:first-child,
+  .service-create-form .button {
+    grid-column: 1 / -1;
+  }
+
+  .service-admin-row {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .service-admin-row .field:first-child {
+    grid-column: 1 / -1;
+  }
+
+  .service-duration {
+    align-self: center;
+    padding-bottom: 0;
+  }
+
+  .service-admin-row .text-button {
+    justify-self: start;
   }
 
   .admin-form .field:first-child,
