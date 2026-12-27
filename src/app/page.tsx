@@ -12,6 +12,7 @@ type BookingConfirmation = {
   slot: AvailableSlot;
   service: Service;
   customerName: string;
+  appointmentId: string;
 };
 
 const services: { id: Service; label: string; price: number; duration: number }[] = [
@@ -34,70 +35,6 @@ function timeLabel(value: string) {
   }).format(new Date(value));
 }
 
-function escapeCalendarText(value: string) {
-  return value.replace(/\\/g, "\\\\").replace(/\n/g, "\\n").replace(/,/g, "\\,").replace(/;/g, "\\;");
-}
-
-function calendarTimestamp(value: string) {
-  return new Date(value).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
-}
-
-function createCalendarFile(booking: BookingConfirmation) {
-  const selectedService = services.find((item) => item.id === booking.service);
-  if (!selectedService) return null;
-
-  const startsAt = new Date(booking.slot.starts_at);
-  const endsAt = new Date(startsAt.getTime() + selectedService.duration * 60_000);
-  const description = [
-    `Client : ${booking.customerName}`,
-    `Prestation : ${selectedService.label} — ${selectedService.price} € (espèces)`,
-  ].join("\n");
-  const content = [
-    "BEGIN:VCALENDAR",
-    "VERSION:2.0",
-    "PRODID:-//Benjamin//Reservation//FR",
-    "BEGIN:VEVENT",
-    `UID:${crypto.randomUUID()}@reservation-benjamin`,
-    `DTSTAMP:${calendarTimestamp(new Date().toISOString())}`,
-    `DTSTART:${calendarTimestamp(startsAt.toISOString())}`,
-    `DTEND:${calendarTimestamp(endsAt.toISOString())}`,
-    `SUMMARY:${escapeCalendarText(`Rendez-vous — ${selectedService.label}`)}`,
-    `DESCRIPTION:${escapeCalendarText(description)}`,
-    "BEGIN:VALARM",
-    "TRIGGER:-PT1H",
-    "ACTION:DISPLAY",
-    "DESCRIPTION:Rendez-vous dans une heure",
-    "END:VALARM",
-    "END:VEVENT",
-    "END:VCALENDAR",
-  ].join("\r\n");
-  return new File([content], "rendez-vous-benjamin.ics", { type: "text/calendar" });
-}
-
-async function addToCalendar(booking: BookingConfirmation) {
-  const file = createCalendarFile(booking);
-  if (!file) return "unavailable";
-
-  const shareData = {
-    files: [file],
-    title: "Rendez-vous chez Benjamin",
-    text: "Ajoutez ce rendez-vous à votre calendrier.",
-  };
-
-  if (navigator.canShare?.(shareData) && navigator.share) {
-    await navigator.share(shareData);
-    return "shared";
-  }
-
-  const url = URL.createObjectURL(file);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = file.name;
-  link.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
-  return "downloaded";
-}
-
 export default function Home() {
   const supabase = useMemo(() => getSupabaseClient(), []);
   const [service, setService] = useState<Service>("coupe");
@@ -117,24 +54,6 @@ export default function Home() {
   }, {});
   const availableDates = Object.keys(slotCounts);
   const slotsForDate = slots.filter((slot) => localDateKey(new Date(slot.starts_at)) === selectedDate);
-
-  async function handleAddToCalendar() {
-    if (!confirmation) return;
-
-    try {
-      const result = await addToCalendar(confirmation);
-      setMessage(
-        result === "shared"
-            ? "Si Calendrier n’apparaît pas, choisissez « Enregistrer dans Fichiers », puis ouvrez le fichier .ics enregistré et touchez « Ajouter »."
-          : result === "downloaded"
-              ? "Ouvrez le fichier .ics téléchargé, puis touchez « Ajouter » dans l’écran d’import Calendrier."
-            : "Impossible de préparer le rendez-vous pour le calendrier.",
-      );
-    } catch (error) {
-      if (error instanceof DOMException && error.name === "AbortError") return;
-      setMessage("Impossible d’ouvrir le menu de partage. Réessayez ou utilisez le navigateur Safari sur iPhone.");
-    }
-  }
 
   useEffect(() => {
     let active = true;
@@ -185,7 +104,7 @@ export default function Home() {
     }
 
     setSubmitting(true);
-    const { error } = await supabase.rpc("book_appointment", {
+    const { data: appointmentId, error } = await supabase.rpc("book_appointment", {
       p_window_id: selectedSlot.window_id,
       p_starts_at: selectedSlot.starts_at,
       p_service: service,
@@ -202,7 +121,12 @@ export default function Home() {
       return;
     }
 
-    const booking = { slot: selectedSlot, service, customerName: customerName.trim() };
+    const booking = {
+      slot: selectedSlot,
+      service,
+      customerName: customerName.trim(),
+      appointmentId,
+    };
     setConfirmation(booking);
     setSelectedSlot(null);
     setCustomerName("");
@@ -347,11 +271,15 @@ export default function Home() {
                   <p>
                     {selectedService.label} · {dateLabel(confirmation.slot.starts_at)} à {timeLabel(confirmation.slot.starts_at)} · {selectedService.price} € en espèces.
                   </p>
-                  <p>Sur iPhone, si Calendrier n’apparaît pas dans le partage, choisissez « Enregistrer dans Fichiers », puis ouvrez le fichier .ics dans Fichiers et touchez « Ajouter ».</p>
-                  <button className="button" type="button" onClick={() => void handleAddToCalendar()}>
-                    Ajouter à mon calendrier
-                  </button>
-                  {message && <p className="muted-note" role="status">{message}</p>}
+                  <p>Ouvrez la fiche du rendez-vous, puis confirmez son ajout dans Calendrier.</p>
+                  <a
+                    className="button"
+                    href={`/api/appointments/${confirmation.appointmentId}/calendar`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Ouvrir dans Calendrier
+                  </a>
                 </div>
               )}
             </form>

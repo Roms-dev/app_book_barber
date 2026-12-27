@@ -37,7 +37,7 @@ git push
 - Sur la page publique, les jours proposant des rendez-vous sont surlignés. Le client choisit un jour, puis une heure de départ parmi les créneaux libres, affichés toutes les 30 minutes.
 - Les créneaux proposés commencent toutes les 30 minutes.
 - Une coupe dure 30 minutes ; une coupe + barbe dure 45 minutes.
-- Après la réservation, le bouton ouvre le menu de partage de l’appareil avec le rendez-vous ; le client peut choisir Calendrier si proposé et confirmer avec « Ajouter ». Les navigateurs sans partage de fichiers téléchargent un fichier `.ics`.
+- Après la réservation, le bouton client ouvre directement sa fiche iCalendar hébergée par l’application dans Safari. iOS demande toujours une confirmation avant l’ajout. La migration `supabase/migrations/20261227_single_appointment_calendar_link.sql` doit être exécutée une fois dans Supabase.
 - Le calendrier iCloud du coiffeur est un abonnement en lecture seule : les rendez-vous confirmés apparaissent lors des actualisations périodiques d’Apple et les rendez-vous annulés en sont retirés après actualisation.
 - Le formulaire client demande uniquement le nom et le prénom, sans numéro de téléphone.
 - Une notification e-mail ou SMS au coiffeur n’est pas incluse.

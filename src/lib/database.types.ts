@@ -130,6 +130,17 @@ export type Database = {
         Args: { p_window_id: string };
         Returns: undefined;
       };
+      get_public_appointment_calendar_event: {
+        Args: { p_appointment_id: string };
+        Returns: {
+          id: string;
+          starts_at: string;
+          ends_at: string;
+          customer_name: string;
+          service: "coupe" | "coupe_barbe";
+          price_eur: number;
+        }[];
+      };
       get_calendar_feed_events: {
         Args: { p_token: string };
         Returns: {

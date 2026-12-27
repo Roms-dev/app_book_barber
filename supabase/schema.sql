@@ -384,10 +384,38 @@ begin
 end;
 $$;
 
+create or replace function public.get_public_appointment_calendar_event(p_appointment_id uuid)
+returns table (
+  id uuid,
+  starts_at timestamptz,
+  ends_at timestamptz,
+  customer_name text,
+  service text,
+  price_eur integer
+)
+language sql
+stable
+security definer
+set search_path = public, pg_temp
+as $$
+  select
+    appointment.id,
+    appointment.starts_at,
+    appointment.ends_at,
+    appointment.customer_name,
+    appointment.service,
+    appointment.price_eur
+  from public.appointments appointment
+  where appointment.id = p_appointment_id
+    and appointment.status = 'confirmed';
+$$;
+
 revoke all on function public.get_available_starts(text) from public;
 revoke all on function public.book_appointment(uuid, timestamptz, text, text) from public;
+revoke all on function public.get_public_appointment_calendar_event(uuid) from public;
 grant execute on function public.get_available_starts(text) to anon, authenticated;
 grant execute on function public.book_appointment(uuid, timestamptz, text, text) to anon, authenticated;
+grant execute on function public.get_public_appointment_calendar_event(uuid) to anon, authenticated;
 
 grant select on public.availability_windows to anon, authenticated;
 grant insert, update, delete on public.availability_windows to authenticated;
