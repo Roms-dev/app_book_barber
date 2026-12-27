@@ -63,8 +63,10 @@ export default function AdminPage() {
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [date, setDate] = useState("");
-  const [startTime, setStartTime] = useState("");
-  const [endTime, setEndTime] = useState("");
+  const [startHour, setStartHour] = useState("");
+  const [startMinute, setStartMinute] = useState("");
+  const [endHour, setEndHour] = useState("");
+  const [endMinute, setEndMinute] = useState("");
   const [loading, setLoading] = useState(true);
   const [working, setWorking] = useState(false);
   const [message, setMessage] = useState("");
@@ -214,9 +216,11 @@ export default function AdminPage() {
   async function handleAddAvailability(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!supabase) return;
+    const startTime = `${startHour}:${startMinute}`;
+    const endTime = `${endHour}:${endMinute}`;
     const startsAt = new Date(`${date}T${startTime}:00`);
     const endsAt = new Date(`${date}T${endTime}:00`);
-    if (!date || !startTime || !endTime || endsAt <= startsAt) {
+    if (!date || !startHour || !startMinute || !endHour || !endMinute || endsAt <= startsAt) {
       setMessage("Choisissez une date et une heure de fin après l’heure de début.");
       setIsError(true);
       return;
@@ -269,8 +273,10 @@ export default function AdminPage() {
     );
     setMessage(`Créneaux ouverts le ${formatDate(newWindow.starts_at)}, de ${formatTime(newWindow.starts_at)} à ${formatTime(newWindow.ends_at)}.`);
     setIsError(false);
-    setStartTime("");
-    setEndTime("");
+    setStartHour("");
+    setStartMinute("");
+    setEndHour("");
+    setEndMinute("");
     setWorking(false);
   }
 
@@ -419,8 +425,10 @@ export default function AdminPage() {
             allowUnavailable
             onSelectDate={(selected) => {
               setDate(selected);
-              setStartTime("");
-              setEndTime("");
+              setStartHour("");
+              setStartMinute("");
+              setEndHour("");
+              setEndMinute("");
               setMessage("");
             }}
           />
@@ -448,12 +456,38 @@ export default function AdminPage() {
             )}
             <form className="admin-form" onSubmit={handleAddAvailability}>
               <div className="field">
-                <label htmlFor="start-time">Début</label>
-                <input id="start-time" type="time" step={900} required value={startTime} onChange={(event) => setStartTime(event.target.value)} />
+                <label htmlFor="start-hour">Début</label>
+                <div className="time-field-controls">
+                  <select id="start-hour" required value={startHour} onChange={(event) => setStartHour(event.target.value)} aria-label="Heure de début">
+                    <option value="">Heure</option>
+                    {Array.from({ length: 24 }, (_, hour) => String(hour).padStart(2, "0")).map((hour) => (
+                      <option key={hour} value={hour}>{hour}</option>
+                    ))}
+                  </select>
+                  <select required value={startMinute} onChange={(event) => setStartMinute(event.target.value)} aria-label="Minutes de début">
+                    <option value="">Min</option>
+                    {["00", "15", "30", "45"].map((minute) => (
+                      <option key={minute} value={minute}>{minute}</option>
+                    ))}
+                  </select>
+                </div>
               </div>
               <div className="field">
-                <label htmlFor="end-time">Fin</label>
-                <input id="end-time" type="time" step={900} required value={endTime} onChange={(event) => setEndTime(event.target.value)} />
+                <label htmlFor="end-hour">Fin</label>
+                <div className="time-field-controls">
+                  <select id="end-hour" required value={endHour} onChange={(event) => setEndHour(event.target.value)} aria-label="Heure de fin">
+                    <option value="">Heure</option>
+                    {Array.from({ length: 24 }, (_, hour) => String(hour).padStart(2, "0")).map((hour) => (
+                      <option key={hour} value={hour}>{hour}</option>
+                    ))}
+                  </select>
+                  <select required value={endMinute} onChange={(event) => setEndMinute(event.target.value)} aria-label="Minutes de fin">
+                    <option value="">Min</option>
+                    {["00", "15", "30", "45"].map((minute) => (
+                      <option key={minute} value={minute}>{minute}</option>
+                    ))}
+                  </select>
+                </div>
               </div>
               <button className="button" type="submit" disabled={working}>Ouvrir les créneaux</button>
             </form>
