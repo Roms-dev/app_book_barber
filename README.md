@@ -6,6 +6,7 @@ Application de réservation Next.js : coupe (10 €) et coupe + barbe (15 €), 
 
 - Page publique : `/`
 - Espace coiffeur : `/admin`
+- Statistiques du coiffeur : `/admin/statistiques`
 - Identifiant coiffeur : `benjamin`
 - Le mot de passe est celui du compte Auth créé dans Supabase. Il peut être changé dans l’espace coiffeur.
 

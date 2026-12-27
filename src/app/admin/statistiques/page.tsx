@@ -1,0 +1,343 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { getSupabaseClient } from "@/lib/supabase";
+
+type RevenueAppointment = {
+  starts_at: string;
+  service: "coupe" | "coupe_barbe";
+  price_eur: number;
+};
+
+type MonthlyRevenue = {
+  label: string;
+  start: Date;
+  amount: number;
+  appointments: number;
+};
+
+const serviceDetails = {
+  coupe: { label: "Coupe", color: "#45634d" },
+  coupe_barbe: { label: "Coupe + barbe", color: "#c28b45" },
+} as const;
+
+const currencyFormatter = new Intl.NumberFormat("fr-FR", {
+  style: "currency",
+  currency: "EUR",
+  maximumFractionDigits: 0,
+});
+
+const compactCurrencyFormatter = new Intl.NumberFormat("fr-FR", {
+  style: "currency",
+  currency: "EUR",
+  notation: "compact",
+  maximumFractionDigits: 0,
+});
+
+function getMonthlyRevenue(appointments: RevenueAppointment[], now: Date): MonthlyRevenue[] {
+  return Array.from({ length: 12 }, (_, index) => {
+    const start = new Date(now.getFullYear(), now.getMonth() - 11 + index, 1);
+    const end = new Date(start.getFullYear(), start.getMonth() + 1, 1);
+    const matchingAppointments = appointments.filter((appointment) => {
+      const startsAt = new Date(appointment.starts_at);
+      return startsAt >= start && startsAt < end;
+    });
+
+    return {
+      label: new Intl.DateTimeFormat("fr-FR", { month: "short" }).format(start).replace(".", ""),
+      start,
+      amount: matchingAppointments.reduce((total, appointment) => total + appointment.price_eur, 0),
+      appointments: matchingAppointments.length,
+    };
+  });
+}
+
+function RevenueBarChart({ monthlyRevenue }: { monthlyRevenue: MonthlyRevenue[] }) {
+  const chart = { width: 760, height: 330, left: 58, right: 18, top: 24, bottom: 258 };
+  const plotWidth = chart.width - chart.left - chart.right;
+  const plotHeight = chart.bottom - chart.top;
+  const maxAmount = Math.max(...monthlyRevenue.map((month) => month.amount), 1);
+  const scaleMaximum = Math.ceil(maxAmount / 10) * 10 || 10;
+  const slotWidth = plotWidth / monthlyRevenue.length;
+  const barWidth = Math.min(34, slotWidth * 0.62);
+
+  return (
+    <div className="analytics-chart-scroll">
+      <svg
+        className="revenue-chart"
+        viewBox={`0 0 ${chart.width} ${chart.height}`}
+        role="img"
+        aria-label="Diagramme en bâtons du chiffre d’affaires prévisionnel par mois sur les douze derniers mois"
+      >
+        {[0, 1, 2, 3, 4].map((step) => {
+          const y = chart.bottom - (plotHeight * step) / 4;
+          const value = (scaleMaximum * step) / 4;
+          return (
+            <g key={step}>
+              <line className="chart-grid-line" x1={chart.left} y1={y} x2={chart.width - chart.right} y2={y} />
+              <text className="chart-axis-label" x={chart.left - 10} y={y + 4} textAnchor="end">
+                {compactCurrencyFormatter.format(value)}
+              </text>
+            </g>
+          );
+        })}
+        {monthlyRevenue.map((month, index) => {
+          const barHeight = (month.amount / scaleMaximum) * plotHeight;
+          const x = chart.left + index * slotWidth + (slotWidth - barWidth) / 2;
+          const y = chart.bottom - barHeight;
+          return (
+            <g key={month.start.toISOString()}>
+              <rect
+                className={`revenue-chart-bar${index === monthlyRevenue.length - 1 ? " current" : ""}`}
+                x={x}
+                y={y}
+                width={barWidth}
+                height={Math.max(barHeight, 0)}
+                rx="4"
+              >
+                <title>{`${month.label} ${month.start.getFullYear()} : ${currencyFormatter.format(month.amount)}, ${month.appointments} rendez-vous confirmés`}</title>
+              </rect>
+              <text className="chart-month-label" x={x + barWidth / 2} y={chart.bottom + 22} textAnchor="middle">
+                {month.label}
+              </text>
+            </g>
+          );
+        })}
+      </svg>
+    </div>
+  );
+}
+
+function ServicePieChart({ appointments }: { appointments: RevenueAppointment[] }) {
+  const counts = appointments.reduce(
+    (result, appointment) => {
+      result[appointment.service] += 1;
+      return result;
+    },
+    { coupe: 0, coupe_barbe: 0 },
+  );
+  const total = appointments.length;
+  const circumference = 2 * Math.PI * 58;
+  let consumedLength = 0;
+  const segments = (Object.keys(serviceDetails) as (keyof typeof serviceDetails)[]).map((service) => {
+    const count = counts[service];
+    const length = total ? (count / total) * circumference : 0;
+    const segment = { service, count, length, offset: consumedLength };
+    consumedLength += length;
+    return segment;
+  });
+
+  return (
+    <div className="service-pie-layout">
+      <svg
+        className="service-pie-chart"
+        viewBox="0 0 180 180"
+        role="img"
+        aria-label={`Répartition des prestations parmi ${total} rendez-vous confirmés`}
+      >
+        <circle className="service-pie-track" cx="90" cy="90" r="58" />
+        {segments.map((segment) => (
+          segment.count > 0 && (
+            <circle
+              key={segment.service}
+              className="service-pie-segment"
+              cx="90"
+              cy="90"
+              r="58"
+              stroke={serviceDetails[segment.service].color}
+              strokeDasharray={`${segment.length} ${circumference - segment.length}`}
+              strokeDashoffset={-segment.offset}
+            >
+              <title>{`${serviceDetails[segment.service].label} : ${segment.count} rendez-vous`}</title>
+            </circle>
+          )
+        ))}
+        <text className="pie-total" x="90" y="86" textAnchor="middle">{total}</text>
+        <text className="pie-total-label" x="90" y="106" textAnchor="middle">rendez-vous</text>
+      </svg>
+      <div className="service-pie-legend">
+        {(Object.keys(serviceDetails) as (keyof typeof serviceDetails)[]).map((service) => {
+          const count = counts[service];
+          const share = total ? Math.round((count / total) * 100) : 0;
+          const revenue = appointments
+            .filter((appointment) => appointment.service === service)
+            .reduce((sum, appointment) => sum + appointment.price_eur, 0);
+          return (
+            <div className="service-legend-item" key={service}>
+              <span className="service-legend-name">
+                <i style={{ backgroundColor: serviceDetails[service].color }} aria-hidden="true" />
+                {serviceDetails[service].label}
+              </span>
+              <strong>{share}%</strong>
+              <small>{count} {count === 1 ? "réservation" : "réservations"} · {currencyFormatter.format(revenue)}</small>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+export default function AdminStatisticsPage() {
+  const supabase = useMemo(() => getSupabaseClient(), []);
+  const [appointments, setAppointments] = useState<RevenueAppointment[]>([]);
+  const [currentTime, setCurrentTime] = useState<Date | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [errorMessage, setErrorMessage] = useState("");
+
+  useEffect(() => {
+    let active = true;
+
+    async function loadStatistics() {
+      if (!supabase) {
+        setErrorMessage("La connexion à Supabase n’est pas configurée.");
+        setLoading(false);
+        return;
+      }
+
+      const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+      if (sessionError) {
+        if (active) {
+          setErrorMessage("Impossible de vérifier la connexion. Réessayez.");
+          setLoading(false);
+        }
+        return;
+      }
+      if (!sessionData.session) {
+        if (active) {
+          setErrorMessage("Connectez-vous à l’espace coiffeur pour consulter ces statistiques.");
+          setLoading(false);
+        }
+        return;
+      }
+
+      const { data: isOwner, error: ownerError } = await supabase.rpc("is_owner");
+      if (ownerError || !isOwner) {
+        if (active) {
+          setErrorMessage("Ce compte n’a pas accès aux statistiques.");
+          setLoading(false);
+        }
+        return;
+      }
+
+      const now = new Date();
+      const firstMonth = new Date(now.getFullYear(), now.getMonth() - 11, 1);
+      const nextMonth = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+      const allAppointments: RevenueAppointment[] = [];
+      const pageSize = 1000;
+      let offset = 0;
+
+      while (true) {
+        const { data, error } = await supabase
+          .from("appointments")
+          .select("starts_at, service, price_eur")
+          .eq("status", "confirmed")
+          .gte("starts_at", firstMonth.toISOString())
+          .lt("starts_at", nextMonth.toISOString())
+          .order("starts_at", { ascending: true })
+          .range(offset, offset + pageSize - 1);
+
+        if (error) {
+          if (active) {
+            setErrorMessage("Impossible de charger les chiffres. Réessayez plus tard.");
+            setLoading(false);
+          }
+          return;
+        }
+
+        allAppointments.push(...data);
+        if (data.length < pageSize) break;
+        offset += pageSize;
+      }
+
+      if (active) {
+        setAppointments(allAppointments);
+        setCurrentTime(now);
+        setLoading(false);
+      }
+    }
+
+    void loadStatistics();
+    return () => {
+      active = false;
+    };
+  }, [supabase]);
+
+  if (loading) {
+    return <main className="admin-loading">Chargement des statistiques…</main>;
+  }
+
+  if (errorMessage) {
+    return (
+      <main className="admin-shell">
+        <Link className="nav-link" href="/admin">← Retour à mon planning</Link>
+        <section className="card admin-card statistics-access-message">
+          <h1>Statistiques</h1>
+          <p>{errorMessage}</p>
+          <Link className="button" href="/admin">Ouvrir l’espace coiffeur</Link>
+        </section>
+      </main>
+    );
+  }
+
+  const monthlyRevenue = getMonthlyRevenue(appointments, currentTime ?? new Date(0));
+  const totalRevenue = appointments.reduce((total, appointment) => total + appointment.price_eur, 0);
+  const averageBasket = appointments.length ? totalRevenue / appointments.length : 0;
+
+  return (
+    <main className="admin-shell">
+      <div className="admin-header">
+        <div>
+          <Link className="nav-link" href="/admin">← Retour à mon planning</Link>
+          <h1 style={{ marginTop: 16 }}>Mes statistiques</h1>
+          <p>Activité sur les 12 derniers mois · rendez-vous confirmés</p>
+        </div>
+        <Link className="button statistics-back-button" href="/admin">Mon planning</Link>
+      </div>
+
+      <section className="statistics-kpis" aria-label="Résumé des chiffres">
+        <div className="card statistics-kpi">
+          <span>Chiffre d’affaires prévisionnel</span>
+          <strong>{currencyFormatter.format(totalRevenue)}</strong>
+        </div>
+        <div className="card statistics-kpi">
+          <span>Rendez-vous confirmés</span>
+          <strong>{appointments.length}</strong>
+        </div>
+        <div className="card statistics-kpi">
+          <span>Panier moyen</span>
+          <strong>{currencyFormatter.format(averageBasket)}</strong>
+        </div>
+      </section>
+
+      <section className="card admin-card statistics-card">
+        <div className="statistics-section-heading">
+          <div>
+            <h2>Chiffre d’affaires par mois</h2>
+            <p>Montant associé aux rendez-vous confirmés, réparti selon leur date.</p>
+          </div>
+          <span className="statistics-period">12 mois</span>
+        </div>
+        <RevenueBarChart monthlyRevenue={monthlyRevenue} />
+        <p className="statistics-footnote">
+          Prévision basée sur les tarifs enregistrés. Elle ne confirme pas que les paiements ont été encaissés.
+        </p>
+      </section>
+
+      <section className="card admin-card statistics-card">
+        <div className="statistics-section-heading">
+          <div>
+            <h2>Prestations les plus réservées</h2>
+            <p>Part de chaque prestation dans les rendez-vous confirmés sur la période.</p>
+          </div>
+        </div>
+        {appointments.length ? (
+          <ServicePieChart appointments={appointments} />
+        ) : (
+          <p className="statistics-empty">Aucun rendez-vous confirmé sur les 12 derniers mois.</p>
+        )}
+      </section>
+    </main>
+  );
+}

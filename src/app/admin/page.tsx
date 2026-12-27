@@ -577,7 +577,10 @@ export default function AdminPage() {
           <h1 style={{ marginTop: 16 }}>Mon planning</h1>
           <p>Connecté en tant que {user.email}</p>
         </div>
-        <button className="text-button" type="button" onClick={handleLogout}>Se déconnecter</button>
+        <div className="admin-header-actions">
+          <Link className="button" href="/admin/statistiques">Voir mes statistiques</Link>
+          <button className="text-button" type="button" onClick={handleLogout}>Se déconnecter</button>
+        </div>
       </div>
 
       <section className="card admin-card">

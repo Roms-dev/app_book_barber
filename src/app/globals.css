@@ -750,6 +750,204 @@ input:focus-visible {
   font-size: 13px;
 }
 
+.admin-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 10px;
+}
+
+.statistics-kpis {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.statistics-kpi {
+  display: grid;
+  gap: 9px;
+  padding: 20px;
+}
+
+.statistics-kpi span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.statistics-kpi strong {
+  font-family: "Segoe UI", Arial, sans-serif;
+  font-size: clamp(22px, 4vw, 30px);
+}
+
+.statistics-card {
+  margin-top: 16px;
+}
+
+.statistics-section-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.statistics-section-heading h2 {
+  margin-bottom: 5px;
+}
+
+.statistics-section-heading p,
+.statistics-footnote,
+.statistics-empty {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.statistics-period {
+  padding: 6px 9px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.analytics-chart-scroll {
+  width: 100%;
+  margin-top: 22px;
+  overflow-x: auto;
+}
+
+.revenue-chart {
+  display: block;
+  width: 100%;
+  min-width: 580px;
+  overflow: visible;
+}
+
+.chart-grid-line {
+  stroke: #e8ebe4;
+  stroke-width: 1;
+}
+
+.chart-axis-label,
+.chart-month-label {
+  fill: var(--muted);
+  font-family: Arial, sans-serif;
+  font-size: 11px;
+}
+
+.revenue-chart-bar {
+  fill: #a9b5a2;
+}
+
+.revenue-chart-bar.current {
+  fill: var(--green);
+}
+
+.statistics-footnote {
+  margin-top: 8px;
+}
+
+.service-pie-layout {
+  display: grid;
+  grid-template-columns: minmax(180px, 0.8fr) minmax(220px, 1.2fr);
+  align-items: center;
+  gap: 28px;
+  max-width: 650px;
+  margin: 10px auto 0;
+}
+
+.service-pie-chart {
+  display: block;
+  width: min(100%, 240px);
+  margin: auto;
+  overflow: visible;
+}
+
+.service-pie-track,
+.service-pie-segment {
+  fill: none;
+  stroke-width: 24;
+}
+
+.service-pie-track {
+  stroke: #edf0e9;
+}
+
+.service-pie-segment {
+  transform: rotate(-90deg);
+  transform-origin: 90px 90px;
+}
+
+.pie-total {
+  fill: var(--ink);
+  font-family: "Segoe UI", Arial, sans-serif;
+  font-size: 25px;
+  font-weight: 700;
+}
+
+.pie-total-label {
+  fill: var(--muted);
+  font-family: Arial, sans-serif;
+  font-size: 10px;
+}
+
+.service-pie-legend {
+  display: grid;
+  gap: 16px;
+}
+
+.service-legend-item {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 5px 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.service-legend-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.service-legend-name i {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+}
+
+.service-legend-item > strong {
+  font-size: 13px;
+}
+
+.service-legend-item small {
+  grid-column: 1 / -1;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.statistics-access-message {
+  display: grid;
+  gap: 12px;
+  margin-top: 24px;
+}
+
+.statistics-access-message h1,
+.statistics-access-message p {
+  margin: 0;
+}
+
+.statistics-access-message .button {
+  justify-self: start;
+}
+
 .admin-card {
   margin-top: 18px;
   padding: 24px;
@@ -1016,6 +1214,23 @@ input:focus-visible {
 
   .admin-header h1 {
     font-size: 26px;
+  }
+
+  .admin-header-actions {
+    justify-content: flex-start;
+  }
+
+  .statistics-kpis {
+    grid-template-columns: 1fr;
+  }
+
+  .service-pie-layout {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+
+  .service-pie-chart {
+    max-width: 210px;
   }
 
   .admin-card {
