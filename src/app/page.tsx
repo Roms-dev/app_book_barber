@@ -42,7 +42,7 @@ function calendarTimestamp(value: string) {
   return new Date(value).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
 }
 
-function downloadCalendar(booking: BookingConfirmation) {
+function openCalendarEvent(booking: BookingConfirmation) {
   const selectedService = services.find((item) => item.id === booking.service);
   if (!selectedService) return;
 
@@ -75,9 +75,10 @@ function downloadCalendar(booking: BookingConfirmation) {
   const url = URL.createObjectURL(file);
   const link = document.createElement("a");
   link.href = url;
-  link.download = "rendez-vous-benjamin.ics";
+  link.target = "_blank";
+  link.rel = "noopener";
   link.click();
-  URL.revokeObjectURL(url);
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
 export default function Home() {
@@ -311,9 +312,9 @@ export default function Home() {
                   <p>
                     {selectedService.label} · {dateLabel(confirmation.slot.starts_at)} à {timeLabel(confirmation.slot.starts_at)} · {selectedService.price} € en espèces.
                   </p>
-                  <p>Ajoutez-le à votre calendrier iPhone ou à votre agenda avec le fichier ci-dessous.</p>
-                  <button className="button" type="button" onClick={() => downloadCalendar(confirmation)}>
-                    Ajouter à mon calendrier <span aria-hidden="true">↓</span>
+                  <p>La fiche du rendez-vous va s’ouvrir. Sur iPhone, touchez « Ajouter » pour l’enregistrer dans Calendrier.</p>
+                  <button className="button" type="button" onClick={() => openCalendarEvent(confirmation)}>
+                    Ouvrir le rendez-vous dans mon agenda
                   </button>
                 </div>
               )}

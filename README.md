@@ -33,6 +33,6 @@ git push
 - Sur la page publique, les jours proposant des rendez-vous sont surlignés. Le client choisit un jour, puis une heure de départ parmi les créneaux libres, affichés toutes les 30 minutes.
 - Les créneaux proposés commencent toutes les 30 minutes.
 - Une coupe dure 30 minutes ; une coupe + barbe dure 45 minutes.
-- Les clients peuvent ajouter leur rendez-vous à leur calendrier en téléchargeant un fichier `.ics` après la réservation.
+- Après la réservation, le bouton ouvre la fiche du rendez-vous ; sur iPhone, le client confirme avec « Ajouter » dans Calendrier.
 - Le formulaire client demande uniquement le nom et le prénom, sans numéro de téléphone.
 - Une notification e-mail ou SMS au coiffeur n’est pas incluse.
