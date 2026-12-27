@@ -26,7 +26,7 @@ Pour saisir une adresse différente à chaque séance et l’ajouter au lieu du 
 
 Pour que le coiffeur puisse enregistrer ses lieux une fois puis les choisir pour chaque plage, exécutez d’abord `supabase/migrations/20261227_session_locations.sql` (si elle n’a pas déjà été appliquée), puis `supabase/migrations/20261227_saved_barber_locations.sql` dans le **SQL Editor** Supabase. Les adresses déjà utilisées sont importées comme lieux enregistrés. Le titre du rendez-vous dans les calendriers est « RDV Coiffeur - Benjamin » ; l’adresse choisie apparaît dans le champ Lieu.
 
-Lorsqu’un client choisit un créneau, l’adresse de ce lieu s’affiche avant la confirmation. L’espace admin présente aussi une estimation du chiffre d’affaires basée sur les rendez-vous confirmés, avec des totaux par jour, semaine, mois et année et un comparatif sur six semaines. Cette estimation n’atteste pas les paiements réellement encaissés.
+Lorsqu’un client choisit un créneau, l’adresse de ce lieu s’affiche avant la confirmation. Les chiffres sont consultables sur `/admin/statistiques` : le diagramme et le camembert peuvent être filtrés par jour (30 jours), semaine (12 semaines) ou mois (12 mois). Les estimations sont basées sur les rendez-vous confirmés et n’attestent pas les paiements réellement encaissés.
 
 ## GitHub et Vercel
 

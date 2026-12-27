@@ -10,12 +10,20 @@ type RevenueAppointment = {
   price_eur: number;
 };
 
-type MonthlyRevenue = {
+type RevenuePeriod = "day" | "week" | "month";
+
+type RevenueBucket = {
   label: string;
   start: Date;
   amount: number;
   appointments: number;
 };
+
+const periodOptions: { id: RevenuePeriod; label: string }[] = [
+  { id: "day", label: "Par jour" },
+  { id: "week", label: "Par semaine" },
+  { id: "month", label: "Par mois" },
+];
 
 const serviceDetails = {
   coupe: { label: "Coupe", color: "#45634d" },
@@ -35,17 +43,46 @@ const compactCurrencyFormatter = new Intl.NumberFormat("fr-FR", {
   maximumFractionDigits: 0,
 });
 
-function getMonthlyRevenue(appointments: RevenueAppointment[], now: Date): MonthlyRevenue[] {
-  return Array.from({ length: 12 }, (_, index) => {
-    const start = new Date(now.getFullYear(), now.getMonth() - 11 + index, 1);
-    const end = new Date(start.getFullYear(), start.getMonth() + 1, 1);
+function startOfWeek(date: Date) {
+  const start = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
+  return start;
+}
+
+function getRevenueBuckets(
+  appointments: RevenueAppointment[],
+  now: Date,
+  period: RevenuePeriod,
+): RevenueBucket[] {
+  const count = period === "day" ? 30 : 12;
+  const firstStart = period === "day"
+    ? new Date(now.getFullYear(), now.getMonth(), now.getDate() - (count - 1))
+    : period === "week"
+      ? new Date(startOfWeek(now).getFullYear(), startOfWeek(now).getMonth(), startOfWeek(now).getDate() - (count - 1) * 7)
+      : new Date(now.getFullYear(), now.getMonth() - (count - 1), 1);
+
+  return Array.from({ length: count }, (_, index) => {
+    const start = period === "day"
+      ? new Date(firstStart.getFullYear(), firstStart.getMonth(), firstStart.getDate() + index)
+      : period === "week"
+        ? new Date(firstStart.getFullYear(), firstStart.getMonth(), firstStart.getDate() + index * 7)
+        : new Date(firstStart.getFullYear(), firstStart.getMonth() + index, 1);
+    const end = period === "day"
+      ? new Date(start.getFullYear(), start.getMonth(), start.getDate() + 1)
+      : period === "week"
+        ? new Date(start.getFullYear(), start.getMonth(), start.getDate() + 7)
+        : new Date(start.getFullYear(), start.getMonth() + 1, 1);
     const matchingAppointments = appointments.filter((appointment) => {
       const startsAt = new Date(appointment.starts_at);
       return startsAt >= start && startsAt < end;
     });
 
     return {
-      label: new Intl.DateTimeFormat("fr-FR", { month: "short" }).format(start).replace(".", ""),
+      label: period === "day"
+        ? new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short" }).format(start).replace(".", "")
+        : period === "week"
+          ? new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short" }).format(start).replace(".", "")
+          : new Intl.DateTimeFormat("fr-FR", { month: "short" }).format(start).replace(".", ""),
       start,
       amount: matchingAppointments.reduce((total, appointment) => total + appointment.price_eur, 0),
       appointments: matchingAppointments.length,
@@ -53,14 +90,22 @@ function getMonthlyRevenue(appointments: RevenueAppointment[], now: Date): Month
   });
 }
 
-function RevenueBarChart({ monthlyRevenue }: { monthlyRevenue: MonthlyRevenue[] }) {
-  const chart = { width: 760, height: 330, left: 58, right: 18, top: 24, bottom: 258 };
+function RevenueBarChart({
+  buckets,
+  period,
+}: {
+  buckets: RevenueBucket[];
+  period: RevenuePeriod;
+}) {
+  const chart = { width: 920, height: 330, left: 68, right: 18, top: 24, bottom: 258 };
   const plotWidth = chart.width - chart.left - chart.right;
   const plotHeight = chart.bottom - chart.top;
-  const maxAmount = Math.max(...monthlyRevenue.map((month) => month.amount), 1);
+  const maxAmount = Math.max(...buckets.map((bucket) => bucket.amount), 1);
   const scaleMaximum = Math.ceil(maxAmount / 10) * 10 || 10;
-  const slotWidth = plotWidth / monthlyRevenue.length;
+  const slotWidth = plotWidth / buckets.length;
   const barWidth = Math.min(34, slotWidth * 0.62);
+  const labelStep = period === "day" ? 5 : 1;
+  const periodLabel = period === "day" ? "par jour" : period === "week" ? "par semaine" : "par mois";
 
   return (
     <div className="analytics-chart-scroll">
@@ -68,7 +113,7 @@ function RevenueBarChart({ monthlyRevenue }: { monthlyRevenue: MonthlyRevenue[] 
         className="revenue-chart"
         viewBox={`0 0 ${chart.width} ${chart.height}`}
         role="img"
-        aria-label="Diagramme en bâtons du chiffre d’affaires prévisionnel par mois sur les douze derniers mois"
+        aria-label={`Diagramme en bâtons du chiffre d’affaires prévisionnel ${periodLabel}`}
       >
         {[0, 1, 2, 3, 4].map((step) => {
           const y = chart.bottom - (plotHeight * step) / 4;
@@ -82,25 +127,32 @@ function RevenueBarChart({ monthlyRevenue }: { monthlyRevenue: MonthlyRevenue[] 
             </g>
           );
         })}
-        {monthlyRevenue.map((month, index) => {
-          const barHeight = (month.amount / scaleMaximum) * plotHeight;
+        {buckets.map((bucket, index) => {
+          const barHeight = (bucket.amount / scaleMaximum) * plotHeight;
           const x = chart.left + index * slotWidth + (slotWidth - barWidth) / 2;
           const y = chart.bottom - barHeight;
           return (
-            <g key={month.start.toISOString()}>
+            <g key={bucket.start.toISOString()}>
               <rect
-                className={`revenue-chart-bar${index === monthlyRevenue.length - 1 ? " current" : ""}`}
+                className={`revenue-chart-bar${index === buckets.length - 1 ? " current" : ""}`}
                 x={x}
                 y={y}
                 width={barWidth}
                 height={Math.max(barHeight, 0)}
                 rx="4"
               >
-                <title>{`${month.label} ${month.start.getFullYear()} : ${currencyFormatter.format(month.amount)}, ${month.appointments} rendez-vous confirmés`}</title>
+                <title>{`${new Intl.DateTimeFormat("fr-FR", {
+                  weekday: period === "day" ? "long" : undefined,
+                  day: "numeric",
+                  month: "long",
+                  year: period === "month" ? "numeric" : undefined,
+                }).format(bucket.start)} : ${currencyFormatter.format(bucket.amount)}, ${bucket.appointments} rendez-vous confirmés`}</title>
               </rect>
-              <text className="chart-month-label" x={x + barWidth / 2} y={chart.bottom + 22} textAnchor="middle">
-                {month.label}
-              </text>
+              {(index % labelStep === 0 || index === buckets.length - 1) && (
+                <text className="chart-month-label" x={x + barWidth / 2} y={chart.bottom + 22} textAnchor="middle">
+                  {bucket.label}
+                </text>
+              )}
             </g>
           );
         })}
@@ -181,6 +233,7 @@ function ServicePieChart({ appointments }: { appointments: RevenueAppointment[] 
 
 export default function AdminStatisticsPage() {
   const supabase = useMemo(() => getSupabaseClient(), []);
+  const [period, setPeriod] = useState<RevenuePeriod>("month");
   const [appointments, setAppointments] = useState<RevenueAppointment[]>([]);
   const [currentTime, setCurrentTime] = useState<Date | null>(null);
   const [loading, setLoading] = useState(true);
@@ -281,9 +334,31 @@ export default function AdminStatisticsPage() {
     );
   }
 
-  const monthlyRevenue = getMonthlyRevenue(appointments, currentTime ?? new Date(0));
-  const totalRevenue = appointments.reduce((total, appointment) => total + appointment.price_eur, 0);
-  const averageBasket = appointments.length ? totalRevenue / appointments.length : 0;
+  const now = currentTime ?? new Date(0);
+  const revenueBuckets = getRevenueBuckets(appointments, now, period);
+  const firstBucket = revenueBuckets[0];
+  const lastBucket = revenueBuckets[revenueBuckets.length - 1];
+  const periodEnd = period === "day"
+    ? new Date(lastBucket.start.getFullYear(), lastBucket.start.getMonth(), lastBucket.start.getDate() + 1)
+    : period === "week"
+      ? new Date(lastBucket.start.getFullYear(), lastBucket.start.getMonth(), lastBucket.start.getDate() + 7)
+      : new Date(lastBucket.start.getFullYear(), lastBucket.start.getMonth() + 1, 1);
+  const periodAppointments = appointments.filter((appointment) => {
+    const startsAt = new Date(appointment.starts_at);
+    return startsAt >= firstBucket.start && startsAt < periodEnd;
+  });
+  const totalRevenue = periodAppointments.reduce((total, appointment) => total + appointment.price_eur, 0);
+  const averageBasket = periodAppointments.length ? totalRevenue / periodAppointments.length : 0;
+  const periodDescription = period === "day"
+    ? "des 30 derniers jours"
+    : period === "week"
+      ? "des 12 dernières semaines"
+      : "des 12 derniers mois";
+  const periodChartTitle = period === "day"
+    ? "Chiffre d’affaires par jour"
+    : period === "week"
+      ? "Chiffre d’affaires par semaine"
+      : "Chiffre d’affaires par mois";
 
   return (
     <main className="admin-shell">
@@ -291,19 +366,19 @@ export default function AdminStatisticsPage() {
         <div>
           <Link className="nav-link" href="/admin">← Retour à mon planning</Link>
           <h1 style={{ marginTop: 16 }}>Mes statistiques</h1>
-          <p>Activité sur les 12 derniers mois · rendez-vous confirmés</p>
+          <p>Activité {periodDescription} · rendez-vous confirmés</p>
         </div>
         <Link className="button statistics-back-button" href="/admin">Mon planning</Link>
       </div>
 
       <section className="statistics-kpis" aria-label="Résumé des chiffres">
         <div className="card statistics-kpi">
-          <span>Chiffre d’affaires prévisionnel</span>
+          <span>Chiffre d’affaires prévisionnel · période</span>
           <strong>{currencyFormatter.format(totalRevenue)}</strong>
         </div>
         <div className="card statistics-kpi">
-          <span>Rendez-vous confirmés</span>
-          <strong>{appointments.length}</strong>
+          <span>Rendez-vous confirmés · période</span>
+          <strong>{periodAppointments.length}</strong>
         </div>
         <div className="card statistics-kpi">
           <span>Panier moyen</span>
@@ -314,12 +389,24 @@ export default function AdminStatisticsPage() {
       <section className="card admin-card statistics-card">
         <div className="statistics-section-heading">
           <div>
-            <h2>Chiffre d’affaires par mois</h2>
-            <p>Montant associé aux rendez-vous confirmés, réparti selon leur date.</p>
+            <h2>{periodChartTitle}</h2>
+            <p>Montant prévu pour les rendez-vous confirmés sur {periodDescription}.</p>
           </div>
-          <span className="statistics-period">12 mois</span>
+          <div className="statistics-period-switch" role="group" aria-label="Période du graphique">
+            {periodOptions.map((option) => (
+              <button
+                className="statistics-period-option"
+                type="button"
+                key={option.id}
+                aria-pressed={period === option.id}
+                onClick={() => setPeriod(option.id)}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
         </div>
-        <RevenueBarChart monthlyRevenue={monthlyRevenue} />
+        <RevenueBarChart buckets={revenueBuckets} period={period} />
         <p className="statistics-footnote">
           Prévision basée sur les tarifs enregistrés. Elle ne confirme pas que les paiements ont été encaissés.
         </p>
@@ -329,13 +416,13 @@ export default function AdminStatisticsPage() {
         <div className="statistics-section-heading">
           <div>
             <h2>Prestations les plus réservées</h2>
-            <p>Part de chaque prestation dans les rendez-vous confirmés sur la période.</p>
+            <p>Part de chaque prestation dans les rendez-vous confirmés {periodDescription}.</p>
           </div>
         </div>
-        {appointments.length ? (
-          <ServicePieChart appointments={appointments} />
+        {periodAppointments.length ? (
+          <ServicePieChart appointments={periodAppointments} />
         ) : (
-          <p className="statistics-empty">Aucun rendez-vous confirmé sur les 12 derniers mois.</p>
+          <p className="statistics-empty">Aucun rendez-vous confirmé sur {periodDescription}.</p>
         )}
       </section>
     </main>

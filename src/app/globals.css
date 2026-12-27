@@ -804,13 +804,36 @@ input:focus-visible {
   line-height: 1.55;
 }
 
-.statistics-period {
-  padding: 6px 9px;
+.statistics-period-switch {
+  display: inline-flex;
+  flex: 0 0 auto;
+  gap: 3px;
+  padding: 4px;
   border: 1px solid var(--line);
-  border-radius: 999px;
+  border-radius: 7px;
+  background: #fbfbf7;
+}
+
+.statistics-period-option {
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
   color: var(--muted);
+  cursor: pointer;
   font-size: 11px;
   white-space: nowrap;
+}
+
+.statistics-period-option[aria-pressed="true"] {
+  background: var(--green);
+  color: white;
+  font-weight: 700;
+}
+
+.statistics-period-option:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
 }
 
 .analytics-chart-scroll {
@@ -960,83 +983,7 @@ input:focus-visible {
   letter-spacing: -0.03em;
 }
 
-.revenue-note {
-  margin: -7px 0 18px;
-}
 
-.revenue-summary {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
-}
-
-.revenue-card {
-  display: grid;
-  gap: 7px;
-  min-width: 0;
-  padding: 14px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: #fbfbf7;
-}
-
-.revenue-card span,
-.revenue-card small {
-  color: var(--muted);
-  font-size: 11px;
-}
-
-.revenue-card strong {
-  font-family: "Segoe UI", Arial, sans-serif;
-  font-size: 21px;
-}
-
-.revenue-comparison-title {
-  margin: 24px 0 12px;
-  font-size: 14px;
-}
-
-.weekly-revenue-list {
-  display: grid;
-  gap: 11px;
-}
-
-.weekly-revenue-row {
-  display: grid;
-  grid-template-columns: minmax(120px, 1fr) minmax(70px, 2fr) minmax(76px, auto);
-  align-items: center;
-  gap: 12px;
-  color: var(--muted);
-  font-size: 11px;
-}
-
-.weekly-revenue-row.current {
-  color: var(--ink);
-  font-weight: 700;
-}
-
-.revenue-bar-track {
-  height: 9px;
-  overflow: hidden;
-  border-radius: 999px;
-  background: #edf0e9;
-}
-
-.revenue-bar-track span {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: #94a58e;
-}
-
-.weekly-revenue-row.current .revenue-bar-track span {
-  background: var(--green);
-}
-
-.weekly-revenue-row strong {
-  color: var(--ink);
-  text-align: right;
-}
 
 .admin-form {
   display: grid;
@@ -1237,18 +1184,8 @@ input:focus-visible {
     padding: 19px;
   }
 
-  .revenue-summary {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .weekly-revenue-row {
-    grid-template-columns: 1fr auto;
-    gap: 7px 12px;
-  }
-
-  .revenue-bar-track {
-    grid-column: 1 / -1;
-    grid-row: 2;
+  .statistics-section-heading {
+    flex-direction: column;
   }
 
   .admin-form {
