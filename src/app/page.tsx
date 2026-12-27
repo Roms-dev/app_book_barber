@@ -125,9 +125,9 @@ export default function Home() {
       const result = await addToCalendar(confirmation);
       setMessage(
         result === "shared"
-          ? "Choisissez Calendrier dans le menu de partage, puis touchez « Ajouter »."
+            ? "Si Calendrier n’apparaît pas, choisissez « Enregistrer dans Fichiers », puis ouvrez le fichier .ics enregistré et touchez « Ajouter »."
           : result === "downloaded"
-            ? "Le navigateur ne permet pas le partage direct : ouvrez le fichier téléchargé pour l’ajouter à Calendrier."
+              ? "Ouvrez le fichier .ics téléchargé, puis touchez « Ajouter » dans l’écran d’import Calendrier."
             : "Impossible de préparer le rendez-vous pour le calendrier.",
       );
     } catch (error) {
@@ -347,7 +347,7 @@ export default function Home() {
                   <p>
                     {selectedService.label} · {dateLabel(confirmation.slot.starts_at)} à {timeLabel(confirmation.slot.starts_at)} · {selectedService.price} € en espèces.
                   </p>
-                  <p>Ouvrez les options de partage, choisissez Calendrier si proposé, puis confirmez avec « Ajouter ».</p>
+                  <p>Sur iPhone, si Calendrier n’apparaît pas dans le partage, choisissez « Enregistrer dans Fichiers », puis ouvrez le fichier .ics dans Fichiers et touchez « Ajouter ».</p>
                   <button className="button" type="button" onClick={() => void handleAddToCalendar()}>
                     Ajouter à mon calendrier
                   </button>
