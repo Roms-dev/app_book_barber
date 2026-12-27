@@ -83,6 +83,24 @@ export type Database = {
         Update: { user_id?: string };
         Relationships: [];
       };
+      calendar_feed_tokens: {
+        Row: {
+          user_id: string;
+          token: string;
+          created_at: string;
+        };
+        Insert: {
+          user_id: string;
+          token: string;
+          created_at?: string;
+        };
+        Update: {
+          user_id?: string;
+          token?: string;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
     };
     Views: Record<string, never>;
     Functions: {
@@ -99,6 +117,24 @@ export type Database = {
           p_customer_name: string;
         };
         Returns: string;
+      };
+      get_calendar_feed_token: {
+        Args: Record<string, never>;
+        Returns: string | null;
+      };
+      set_calendar_feed_token: {
+        Args: { p_token: string };
+        Returns: undefined;
+      };
+      get_calendar_feed_events: {
+        Args: { p_token: string };
+        Returns: {
+          id: string;
+          starts_at: string;
+          ends_at: string;
+          customer_name: string;
+          service: "coupe" | "coupe_barbe";
+        }[];
       };
     };
     Enums: Record<string, never>;

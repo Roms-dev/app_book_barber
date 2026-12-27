@@ -58,6 +58,10 @@ export default function AdminPage() {
   const [user, setUser] = useState<User | null>(null);
   const [availability, setAvailability] = useState<Availability[]>([]);
   const [appointments, setAppointments] = useState<Appointment[]>([]);
+  const [calendarToken, setCalendarToken] = useState("");
+  const [calendarFeedUrl, setCalendarFeedUrl] = useState("");
+  const [calendarError, setCalendarError] = useState("");
+  const [calendarWorking, setCalendarWorking] = useState(false);
   const [loginName, setLoginName] = useState("benjamin");
   const [password, setPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -107,6 +111,15 @@ export default function AdminPage() {
 
       setUser(sessionUser);
       setDate(localDateKey(new Date()));
+      const { data: feedToken, error: feedTokenError } = await supabase.rpc("get_calendar_feed_token");
+      if (active) {
+        if (feedTokenError) {
+          setCalendarError("Impossible de charger le lien iCloud. Vérifiez que la migration du calendrier est installée dans Supabase.");
+        } else if (feedToken) {
+          setCalendarToken(feedToken);
+          setCalendarFeedUrl(`${window.location.origin}/api/calendar/${feedToken}`);
+        }
+      }
       try {
         const data = await loadAdminData(supabase);
         if (active) {
@@ -172,6 +185,14 @@ export default function AdminPage() {
 
     setUser(data.user);
     setDate(localDateKey(new Date()));
+    const { data: feedToken, error: feedTokenError } = await supabase.rpc("get_calendar_feed_token");
+    if (feedTokenError) {
+      setCalendarError("Impossible de charger le lien iCloud. Vérifiez que la migration du calendrier est installée dans Supabase.");
+    } else if (feedToken) {
+      setCalendarToken(feedToken);
+      setCalendarFeedUrl(`${window.location.origin}/api/calendar/${feedToken}`);
+      setCalendarError("");
+    }
     try {
       const result = await loadAdminData(supabase);
       setAvailability(result.availability);
@@ -326,6 +347,36 @@ export default function AdminPage() {
     setUser(null);
     setAvailability([]);
     setAppointments([]);
+    setCalendarToken("");
+    setCalendarFeedUrl("");
+    setCalendarError("");
+  }
+
+  async function handleCreateCalendarFeed(regenerate = false) {
+    if (!supabase) return;
+    if (regenerate && !window.confirm("L’ancien lien d’abonnement cessera immédiatement de fonctionner. Il faudra le remplacer dans iCloud. Continuer ?")) return;
+
+    const randomBytes = crypto.getRandomValues(new Uint8Array(32));
+    const newToken = Array.from(randomBytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+    setCalendarWorking(true);
+    setCalendarError("");
+    const { error } = await supabase.rpc("set_calendar_feed_token", { p_token: newToken });
+    if (error) {
+      setCalendarError("Impossible de créer le lien. Vérifiez que la migration iCloud est installée dans Supabase.");
+    } else {
+      setCalendarToken(newToken);
+      setCalendarFeedUrl(`${window.location.origin}/api/calendar/${newToken}`);
+    }
+    setCalendarWorking(false);
+  }
+
+  async function handleCopyCalendarFeed() {
+    try {
+      await navigator.clipboard.writeText(calendarFeedUrl);
+      setCalendarError("");
+    } catch {
+      setCalendarError("Copie impossible dans ce navigateur. Sélectionnez et copiez le lien manuellement.");
+    }
   }
 
   if (loading) {
@@ -408,6 +459,35 @@ export default function AdminPage() {
           </div>
           <button className="button" type="submit" disabled={working}>Mettre à jour</button>
         </form>
+      </section>
+
+      <section className="card admin-card">
+        <h2>Calendrier iCloud</h2>
+        <p className="muted-note" style={{ margin: "-7px 0 18px" }}>
+          Ajoutez ce calendrier par abonnement une seule fois dans Apple Calendrier. Les prochains rendez-vous confirmés apparaîtront lors de la prochaine actualisation d’iCloud ; la synchronisation peut prendre du temps.
+        </p>
+        {!calendarToken ? (
+          <button className="button" type="button" disabled={calendarWorking} onClick={() => void handleCreateCalendarFeed()}>
+            {calendarWorking ? "Création du lien…" : "Créer mon lien iCloud"}
+          </button>
+        ) : (
+          <>
+            <div className="field">
+              <label htmlFor="calendar-feed-url">Lien privé d’abonnement</label>
+              <input id="calendar-feed-url" readOnly value={calendarFeedUrl} onFocus={(event) => event.currentTarget.select()} />
+            </div>
+            <div className="calendar-feed-actions">
+              <button className="button" type="button" onClick={() => void handleCopyCalendarFeed()}>Copier le lien</button>
+              <button className="text-button" type="button" disabled={calendarWorking} onClick={() => void handleCreateCalendarFeed(true)}>Révoquer et créer un nouveau lien</button>
+            </div>
+            <ol className="calendar-feed-instructions">
+              <li>Sur iPhone, ouvrez <strong>Réglages → Apps → Calendrier → Comptes Calendrier → Ajouter un compte → Autre</strong>.</li>
+              <li>Choisissez <strong>Ajouter un calendrier avec abonnement</strong>, collez le lien privé, puis validez.</li>
+            </ol>
+            <p className="muted-note">Toute personne qui possède ce lien peut consulter les rendez-vous à venir. Ne le partagez pas publiquement.</p>
+          </>
+        )}
+        {calendarError && <p className="inline-message error" role="status">{calendarError}</p>}
       </section>
 
       <section className="card admin-card">

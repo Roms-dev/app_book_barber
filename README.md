@@ -17,6 +17,8 @@ Le schéma a été installé dans le projet Supabase et le compte du coiffeur do
 
 Après le déploiement du formulaire sans téléphone, exécutez une fois le script `supabase/migrations/20261227_name_only_bookings.sql` dans le **SQL Editor** Supabase. Il met à jour la fonction de réservation ; les éventuels numéros déjà enregistrés sont conservés.
 
+Pour le calendrier iCloud, exécutez également une fois `supabase/migrations/20261227_icloud_calendar_subscription.sql` dans le **SQL Editor** Supabase. Ensuite, connectez-vous à `/admin`, créez le lien privé, puis ajoutez-le une seule fois sur l’iPhone dans **Réglages → Apps → Calendrier → Comptes Calendrier → Ajouter un compte → Autre → Ajouter un calendrier avec abonnement**. Le flux contient les rendez-vous confirmés à venir ; iCloud actualise les calendriers abonnés selon son propre délai, qui n’est pas garanti instantané. Le lien donne accès aux détails des rendez-vous : gardez-le privé. Le bouton de révocation invalide l’ancien lien.
+
 ## GitHub et Vercel
 
 Le dépôt est connecté à Vercel. À chaque `git push` sur `main`, Vercel reconstruit et publie automatiquement le site. Il n’y a pas de variables d’environnement à recopier dans Vercel.
@@ -34,5 +36,6 @@ git push
 - Les créneaux proposés commencent toutes les 30 minutes.
 - Une coupe dure 30 minutes ; une coupe + barbe dure 45 minutes.
 - Après la réservation, le bouton ouvre le menu de partage de l’appareil avec le rendez-vous ; le client peut choisir Calendrier si proposé et confirmer avec « Ajouter ». Les navigateurs sans partage de fichiers téléchargent un fichier `.ics`.
+- Le calendrier iCloud du coiffeur est un abonnement en lecture seule : les rendez-vous confirmés apparaissent lors des actualisations périodiques d’Apple et les rendez-vous annulés en sont retirés après actualisation.
 - Le formulaire client demande uniquement le nom et le prénom, sans numéro de téléphone.
 - Une notification e-mail ou SMS au coiffeur n’est pas incluse.
