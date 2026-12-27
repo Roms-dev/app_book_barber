@@ -408,6 +408,7 @@ export default function AdminStatisticsPage() {
 
   return (
     <main className="admin-shell">
+      <AdminPhotoStrip>
       <div className="admin-header">
         <div>
           <Link className="nav-link" href="/admin">← Retour à mon planning</Link>
@@ -416,8 +417,6 @@ export default function AdminStatisticsPage() {
         </div>
         <Link className="button statistics-back-button" href="/admin">Mon planning</Link>
       </div>
-
-      <AdminPhotoStrip />
 
       <section className="statistics-kpis" aria-label="Résumé des chiffres">
         <div className="card statistics-kpi">
@@ -520,6 +519,7 @@ export default function AdminStatisticsPage() {
           Prévision basée sur les tarifs enregistrés. Elle ne confirme pas que les paiements ont été encaissés.
         </p>
       </section>
+      </AdminPhotoStrip>
     </main>
   );
 }

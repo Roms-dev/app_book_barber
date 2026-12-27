@@ -611,6 +611,7 @@ export default function AdminPage() {
 
   return (
     <main className="admin-shell">
+      <AdminPhotoStrip>
       <div className="admin-header">
         <div>
           <Link className="nav-link" href="/">← Voir la page de réservation</Link>
@@ -622,8 +623,6 @@ export default function AdminPage() {
           <button className="text-button" type="button" onClick={handleLogout}>Se déconnecter</button>
         </div>
       </div>
-
-      <AdminPhotoStrip />
 
       <div className="admin-tabs" aria-label="Gestion de l’espace coiffeur">
         <button
@@ -999,6 +998,7 @@ export default function AdminPage() {
       </div>}
 
       {message && <p className={`inline-message ${isError ? "error" : "success"}`} role="status">{message}</p>}
+      </AdminPhotoStrip>
     </main>
   );
 }

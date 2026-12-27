@@ -748,8 +748,28 @@ input:focus-visible {
 }
 
 .admin-shell {
-  width: min(900px, calc(100% - 40px));
+  width: min(1280px, calc(100% - 40px));
   margin: 42px auto 80px;
+}
+
+.admin-photo-frame {
+  display: grid;
+  grid-template-columns: minmax(120px, 150px) minmax(0, 900px) minmax(120px, 150px);
+  justify-content: center;
+  align-items: start;
+  gap: clamp(16px, 2vw, 28px);
+}
+
+.admin-photo-content {
+  min-width: 0;
+}
+
+.admin-photo-sidebar {
+  position: sticky;
+  top: 20px;
+  display: grid;
+  gap: 14px;
+  padding-top: 40px;
 }
 
 .admin-header {
@@ -781,43 +801,25 @@ input:focus-visible {
   gap: 10px;
 }
 
-.admin-photo-strip {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 8px;
-  margin: -8px 0 20px;
-  overflow: hidden;
-}
-
 .admin-photo-thumbnail {
   position: relative;
   min-width: 0;
-  height: 68px;
+  width: 100%;
+  aspect-ratio: 1;
   overflow: hidden;
   border-radius: 6px;
   background: #e9e7e2;
+  box-shadow: 0 2px 9px rgb(34 45 39 / 8%);
 }
 
 .admin-photo-thumbnail img {
-  object-fit: cover;
-  object-position: center 38%;
+  object-fit: contain;
 }
 
-.admin-photos-loading,
 .admin-photos-error {
-  grid-column: 1 / -1;
-  margin: 0;
+  margin: 14px 0;
   color: var(--muted);
   font-size: 11px;
-}
-
-.admin-photos-loading {
-  align-self: center;
-  padding: 8px 0;
-}
-
-.admin-photos-error {
-  margin: -8px 0 20px;
 }
 
 .statistics-kpis {
@@ -1276,6 +1278,24 @@ input:focus-visible {
   text-align: center;
 }
 
+@media (max-width: 1100px) {
+  .admin-shell {
+    width: min(900px, calc(100% - 40px));
+  }
+
+  .admin-photo-frame {
+    display: block;
+  }
+
+  .admin-photo-sidebar {
+    display: none;
+  }
+
+  .admin-photo-content {
+    width: 100%;
+  }
+}
+
 @media (max-width: 760px) {
   .shell {
     width: min(100% - 30px, 540px);
@@ -1345,23 +1365,24 @@ input:focus-visible {
     margin-top: 25px;
   }
 
+  .admin-photo-frame {
+    display: block;
+  }
+
+  .admin-photo-sidebar {
+    display: none;
+  }
+
+  .admin-photo-content {
+    width: 100%;
+  }
+
   .admin-header h1 {
     font-size: 26px;
   }
 
   .admin-header-actions {
     justify-content: flex-start;
-  }
-
-  .admin-photo-strip {
-    grid-template-columns: repeat(5, minmax(100px, 1fr));
-    gap: 6px;
-    overflow-x: auto;
-    scrollbar-width: thin;
-  }
-
-  .admin-photo-thumbnail {
-    height: 62px;
   }
 
   .statistics-kpis {

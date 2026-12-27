@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import { useEffect, useState } from "react";
+import type { ReactNode } from "react";
 import { getSupabaseClient } from "@/lib/supabase";
 
 const photoPaths = [
@@ -12,7 +13,7 @@ const photoPaths = [
   "/api/admin-photos/ben-5.jpg",
 ];
 
-export default function AdminPhotoStrip() {
+export default function AdminPhotoStrip({ children }: { children: ReactNode }) {
   const [photos, setPhotos] = useState<string[]>([]);
   const [failed, setFailed] = useState(false);
 
@@ -59,25 +60,26 @@ export default function AdminPhotoStrip() {
     };
   }, []);
 
-  if (failed) {
-    return <p className="admin-photos-error" role="status">Photos indisponibles.</p>;
-  }
-
   return (
-    <div className="admin-photo-strip" role="group" aria-label="Photos personnelles">
-      {photos.length
-        ? photos.map((src) => (
-            <div className="admin-photo-thumbnail" key={src}>
-              <Image
-                src={src}
-                alt=""
-                fill
-                unoptimized
-                sizes="(max-width: 760px) 20vw, 170px"
-              />
-            </div>
-          ))
-        : <span className="admin-photos-loading">Chargement des photos…</span>}
+    <div className="admin-photo-frame">
+      <aside className="admin-photo-sidebar" aria-hidden="true">
+        {photos.slice(0, 2).map((src) => (
+          <div className="admin-photo-thumbnail" key={src}>
+            <Image src={src} alt="" fill unoptimized sizes="150px" />
+          </div>
+        ))}
+      </aside>
+      <div className="admin-photo-content">
+        {children}
+        {failed && <p className="admin-photos-error" role="status">Photos indisponibles.</p>}
+      </div>
+      <aside className="admin-photo-sidebar" aria-hidden="true">
+        {photos.slice(2).map((src) => (
+          <div className="admin-photo-thumbnail" key={src}>
+            <Image src={src} alt="" fill unoptimized sizes="150px" />
+          </div>
+        ))}
+      </aside>
     </div>
   );
 }
