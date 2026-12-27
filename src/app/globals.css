@@ -803,6 +803,23 @@ input:focus-visible {
   object-position: center 38%;
 }
 
+.admin-photos-loading,
+.admin-photos-error {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.admin-photos-loading {
+  align-self: center;
+  padding: 8px 0;
+}
+
+.admin-photos-error {
+  margin: -8px 0 20px;
+}
+
 .statistics-kpis {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
