@@ -42,9 +42,9 @@ function calendarTimestamp(value: string) {
   return new Date(value).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
 }
 
-function openCalendarEvent(booking: BookingConfirmation) {
+function createCalendarFile(booking: BookingConfirmation) {
   const selectedService = services.find((item) => item.id === booking.service);
-  if (!selectedService) return;
+  if (!selectedService) return null;
 
   const startsAt = new Date(booking.slot.starts_at);
   const endsAt = new Date(startsAt.getTime() + selectedService.duration * 60_000);
@@ -71,14 +71,31 @@ function openCalendarEvent(booking: BookingConfirmation) {
     "END:VEVENT",
     "END:VCALENDAR",
   ].join("\r\n");
-  const file = new Blob([content], { type: "text/calendar;charset=utf-8" });
+  return new File([content], "rendez-vous-benjamin.ics", { type: "text/calendar" });
+}
+
+async function addToCalendar(booking: BookingConfirmation) {
+  const file = createCalendarFile(booking);
+  if (!file) return "unavailable";
+
+  const shareData = {
+    files: [file],
+    title: "Rendez-vous chez Benjamin",
+    text: "Ajoutez ce rendez-vous à votre calendrier.",
+  };
+
+  if (navigator.canShare?.(shareData) && navigator.share) {
+    await navigator.share(shareData);
+    return "shared";
+  }
+
   const url = URL.createObjectURL(file);
   const link = document.createElement("a");
   link.href = url;
-  link.target = "_blank";
-  link.rel = "noopener";
+  link.download = file.name;
   link.click();
   window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  return "downloaded";
 }
 
 export default function Home() {
@@ -100,6 +117,24 @@ export default function Home() {
   }, {});
   const availableDates = Object.keys(slotCounts);
   const slotsForDate = slots.filter((slot) => localDateKey(new Date(slot.starts_at)) === selectedDate);
+
+  async function handleAddToCalendar() {
+    if (!confirmation) return;
+
+    try {
+      const result = await addToCalendar(confirmation);
+      setMessage(
+        result === "shared"
+          ? "Choisissez Calendrier dans le menu de partage, puis touchez « Ajouter »."
+          : result === "downloaded"
+            ? "Le navigateur ne permet pas le partage direct : ouvrez le fichier téléchargé pour l’ajouter à Calendrier."
+            : "Impossible de préparer le rendez-vous pour le calendrier.",
+      );
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") return;
+      setMessage("Impossible d’ouvrir le menu de partage. Réessayez ou utilisez le navigateur Safari sur iPhone.");
+    }
+  }
 
   useEffect(() => {
     let active = true;
@@ -312,10 +347,11 @@ export default function Home() {
                   <p>
                     {selectedService.label} · {dateLabel(confirmation.slot.starts_at)} à {timeLabel(confirmation.slot.starts_at)} · {selectedService.price} € en espèces.
                   </p>
-                  <p>La fiche du rendez-vous va s’ouvrir. Sur iPhone, touchez « Ajouter » pour l’enregistrer dans Calendrier.</p>
-                  <button className="button" type="button" onClick={() => openCalendarEvent(confirmation)}>
-                    Ouvrir le rendez-vous dans mon agenda
+                  <p>Ouvrez les options de partage, choisissez Calendrier si proposé, puis confirmez avec « Ajouter ».</p>
+                  <button className="button" type="button" onClick={() => void handleAddToCalendar()}>
+                    Ajouter à mon calendrier
                   </button>
+                  {message && <p className="muted-note" role="status">{message}</p>}
                 </div>
               )}
             </form>
