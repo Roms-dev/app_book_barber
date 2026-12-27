@@ -36,6 +36,22 @@ function timeLabel(value: string) {
   }).format(new Date(value));
 }
 
+function googleCalendarUrl(booking: BookingConfirmation) {
+  const serviceDetails = services.find((service) => service.id === booking.service)!;
+  const startsAt = new Date(booking.slot.starts_at);
+  const endsAt = new Date(startsAt.getTime() + serviceDetails.duration * 60_000);
+  const googleDate = (date: Date) => date.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+  const details = `${serviceDetails.label} · ${serviceDetails.price} € en espèces\nRéservation au nom de ${booking.customerName}`;
+  const params = new URLSearchParams({
+    action: "TEMPLATE",
+    text: "RDV Coiffeur - Benjamin",
+    dates: `${googleDate(startsAt)}/${googleDate(endsAt)}`,
+    details,
+    ...(booking.slot.location ? { location: booking.slot.location } : {}),
+  });
+  return `https://calendar.google.com/calendar/render?${params.toString()}`;
+}
+
 export default function Home() {
   const supabase = useMemo(() => getSupabaseClient(), []);
   const [service, setService] = useState<Service>("coupe");
@@ -324,15 +340,28 @@ export default function Home() {
                   <p>
                     {selectedService.label} · {dateLabel(confirmation.slot.starts_at)} à {timeLabel(confirmation.slot.starts_at)} · {selectedService.price} € en espèces.
                   </p>
-                  <p>Ouvrez la fiche du rendez-vous, puis confirmez son ajout dans Calendrier.</p>
+                  <p>Ajoutez uniquement ce rendez-vous à votre agenda : aucun abonnement à un calendrier n’est nécessaire.</p>
+                  <div className="calendar-add-actions">
                   <a
                     className="button"
+                    href={googleCalendarUrl(confirmation)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Ajouter à Google Agenda
+                  </a>
+                  <a
+                    className="button button-outline"
                     href={`/api/appointments/${confirmation.appointmentId}/calendar`}
                     target="_blank"
                     rel="noopener noreferrer"
                   >
-                    Ouvrir dans Calendrier
+                    Apple / Samsung / autre agenda (.ics)
                   </a>
+                  </div>
+                  <p className="calendar-add-note">
+                    Apple : ouvrez la fiche puis choisissez « Ajouter ». Samsung et autres agendas : ouvrez le fichier .ics téléchargé avec votre application Calendrier.
+                  </p>
                 </div>
               )}
             </form>

@@ -713,6 +713,29 @@ input:focus-visible {
   justify-self: start;
 }
 
+.calendar-add-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+
+.button-outline {
+  border: 1px solid var(--green);
+  background: white;
+  color: var(--green);
+}
+
+.button-outline:hover:not(:disabled) {
+  background: #f1f5f0;
+}
+
+.calendar-add-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.55;
+}
+
 .footer {
   display: flex;
   min-height: 85px;
