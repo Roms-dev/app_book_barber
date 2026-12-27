@@ -1,0 +1,354 @@
+"use client";
+
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+import Link from "next/link";
+import { getSupabaseClient } from "@/lib/supabase";
+
+type Service = "coupe" | "coupe_barbe";
+type AvailableSlot = { window_id: string; starts_at: string };
+type BookingConfirmation = {
+  slot: AvailableSlot;
+  service: Service;
+  customerName: string;
+  customerPhone: string;
+};
+
+const services: { id: Service; label: string; price: number; duration: number }[] = [
+  { id: "coupe", label: "Coupe", price: 10, duration: 30 },
+  { id: "coupe_barbe", label: "Coupe + barbe", price: 15, duration: 45 },
+];
+
+function localDateKey(value: string) {
+  const date = new Date(value);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+function dateLabel(value: string, weekday = false) {
+  return new Intl.DateTimeFormat("fr-FR", {
+    weekday: weekday ? "short" : undefined,
+    day: "numeric",
+    month: weekday ? undefined : "short",
+  }).format(new Date(value));
+}
+
+function timeLabel(value: string) {
+  return new Intl.DateTimeFormat("fr-FR", {
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(new Date(value));
+}
+
+function escapeCalendarText(value: string) {
+  return value.replace(/\\/g, "\\\\").replace(/\n/g, "\\n").replace(/,/g, "\\,").replace(/;/g, "\\;");
+}
+
+function calendarTimestamp(value: string) {
+  return new Date(value).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+}
+
+function downloadCalendar(booking: BookingConfirmation) {
+  const selectedService = services.find((item) => item.id === booking.service);
+  if (!selectedService) return;
+
+  const startsAt = new Date(booking.slot.starts_at);
+  const endsAt = new Date(startsAt.getTime() + selectedService.duration * 60_000);
+  const description = [
+    `Client : ${booking.customerName}`,
+    `Téléphone : ${booking.customerPhone}`,
+    `Prestation : ${selectedService.label} — ${selectedService.price} € (espèces)`,
+  ].join("\n");
+  const content = [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//Benjamin//Reservation//FR",
+    "BEGIN:VEVENT",
+    `UID:${crypto.randomUUID()}@reservation-benjamin`,
+    `DTSTAMP:${calendarTimestamp(new Date().toISOString())}`,
+    `DTSTART:${calendarTimestamp(startsAt.toISOString())}`,
+    `DTEND:${calendarTimestamp(endsAt.toISOString())}`,
+    `SUMMARY:${escapeCalendarText(`Rendez-vous — ${selectedService.label}`)}`,
+    `DESCRIPTION:${escapeCalendarText(description)}`,
+    "BEGIN:VALARM",
+    "TRIGGER:-PT1H",
+    "ACTION:DISPLAY",
+    "DESCRIPTION:Rendez-vous dans une heure",
+    "END:VALARM",
+    "END:VEVENT",
+    "END:VCALENDAR",
+  ].join("\r\n");
+  const file = new Blob([content], { type: "text/calendar;charset=utf-8" });
+  const url = URL.createObjectURL(file);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "rendez-vous-benjamin.ics";
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+export default function Home() {
+  const supabase = useMemo(() => getSupabaseClient(), []);
+  const [service, setService] = useState<Service>("coupe");
+  const [slots, setSlots] = useState<AvailableSlot[]>([]);
+  const [selectedDate, setSelectedDate] = useState("");
+  const [selectedSlot, setSelectedSlot] = useState<AvailableSlot | null>(null);
+  const [customerName, setCustomerName] = useState("");
+  const [customerPhone, setCustomerPhone] = useState("");
+  const [loadingSlots, setLoadingSlots] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [message, setMessage] = useState("");
+  const [confirmation, setConfirmation] = useState<BookingConfirmation | null>(null);
+  const selectedService = services.find((item) => item.id === service)!;
+  const availableDates = [...new Set(slots.map((slot) => localDateKey(slot.starts_at)))];
+  const slotsForDate = slots.filter((slot) => localDateKey(slot.starts_at) === selectedDate);
+
+  useEffect(() => {
+    let active = true;
+
+    async function loadSlots() {
+      setLoadingSlots(true);
+      setMessage("");
+      setSelectedSlot(null);
+      if (!supabase) {
+        setSlots([]);
+        setLoadingSlots(false);
+        return;
+      }
+
+      const { data, error } = await supabase.rpc("get_available_starts", {
+        p_service: service,
+      });
+
+      if (!active) return;
+      if (error) {
+        setMessage("Impossible de charger les créneaux. Vérifiez la configuration Supabase.");
+        setSlots([]);
+      } else {
+        setSlots(data);
+        setSelectedDate((current) =>
+          data.some((slot) => localDateKey(slot.starts_at) === current)
+            ? current
+            : data[0]
+              ? localDateKey(data[0].starts_at)
+              : "",
+        );
+      }
+      setLoadingSlots(false);
+    }
+
+    void loadSlots();
+    return () => {
+      active = false;
+    };
+  }, [service, supabase]);
+
+  async function handleBooking(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setMessage("");
+    if (!supabase || !selectedSlot) {
+      setMessage("Choisissez un créneau disponible avant de confirmer.");
+      return;
+    }
+
+    setSubmitting(true);
+    const { error } = await supabase.rpc("book_appointment", {
+      p_window_id: selectedSlot.window_id,
+      p_starts_at: selectedSlot.starts_at,
+      p_service: service,
+      p_customer_name: customerName.trim(),
+      p_customer_phone: customerPhone.trim(),
+    });
+
+    if (error) {
+      setMessage(
+        error.message.includes("n'est plus disponible")
+          ? "Ce créneau vient d’être réservé. Choisissez-en un autre."
+          : "La réservation n’a pas abouti. Vérifiez vos informations et réessayez.",
+      );
+      setSubmitting(false);
+      return;
+    }
+
+    const booking = { slot: selectedSlot, service, customerName: customerName.trim(), customerPhone: customerPhone.trim() };
+    setConfirmation(booking);
+    setSelectedSlot(null);
+    setCustomerName("");
+    setCustomerPhone("");
+    const { data } = await supabase.rpc("get_available_starts", { p_service: service });
+    if (data) setSlots(data);
+    setSubmitting(false);
+  }
+
+  return (
+    <>
+      <header className="shell topbar">
+        <Link className="brand" href="/" aria-label="Benjamin, accueil">
+          <span className="brand-mark">B.</span>
+          <span>BENJAMIN</span>
+        </Link>
+        <a className="nav-link" href="#reservation">Réserver un créneau <span aria-hidden="true">↗</span></a>
+      </header>
+
+      <main className="shell">
+        <section className="hero">
+          <div className="hero-copy">
+            <p className="eyebrow">Sur rendez-vous · Paiement en espèces</p>
+            <h1>Un moment pour vous, simplement.</h1>
+            <p>Choisissez votre prestation, trouvez le créneau qui vous convient et réservez en quelques secondes.</p>
+            <a className="button button-light" href="#reservation">Choisir mon créneau <span aria-hidden="true">→</span></a>
+          </div>
+        </section>
+
+        <section className="section" id="reservation">
+          <div className="section-heading">
+            <h2>Réserver un rendez-vous</h2>
+            <p>Les créneaux affichés sont ceux actuellement disponibles. Votre réservation est confirmée dès validation.</p>
+          </div>
+
+          {!supabase && (
+            <p className="config-note">
+              La réservation sera activée dès que les identifiants Supabase seront ajoutés aux variables d’environnement.
+            </p>
+          )}
+
+          <div className="booking-grid">
+            <form className="card booking-card" onSubmit={handleBooking}>
+              <p className="step-label"><span className="step-number">1</span> Choisissez votre prestation</p>
+              <div className="service-options">
+                {services.map((item) => (
+                  <button
+                    className="service-option"
+                    type="button"
+                    key={item.id}
+                    aria-pressed={service === item.id}
+                    onClick={() => {
+                      setService(item.id);
+                      setConfirmation(null);
+                    }}
+                  >
+                    <span className="service-name">{item.label}</span>
+                    <span className="service-price">{item.price} €</span>
+                  </button>
+                ))}
+              </div>
+
+              <p className="step-label"><span className="step-number">2</span> Choisissez le jour et l’heure</p>
+              {loadingSlots ? (
+                <p className="muted-note">Recherche des créneaux disponibles…</p>
+              ) : availableDates.length ? (
+                <>
+                  <div className="date-list" aria-label="Jours disponibles">
+                    {availableDates.map((date) => {
+                      const representative = slots.find((slot) => localDateKey(slot.starts_at) === date)!;
+                      return (
+                        <button
+                          className="date-option"
+                          type="button"
+                          key={date}
+                          aria-pressed={selectedDate === date}
+                          onClick={() => {
+                            setSelectedDate(date);
+                            setSelectedSlot(null);
+                            setConfirmation(null);
+                          }}
+                        >
+                          <span className="date-weekday">{dateLabel(representative.starts_at, true)}</span>
+                          <span className="date-number">{dateLabel(representative.starts_at)}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className="time-list" aria-label="Heures disponibles">
+                    {slotsForDate.map((slot) => (
+                      <button
+                        className="time-option"
+                        type="button"
+                        key={`${slot.window_id}-${slot.starts_at}`}
+                        aria-pressed={selectedSlot?.starts_at === slot.starts_at}
+                        onClick={() => {
+                          setSelectedSlot(slot);
+                          setConfirmation(null);
+                        }}
+                      >
+                        {timeLabel(slot.starts_at)}
+                      </button>
+                    ))}
+                  </div>
+                </>
+              ) : (
+                <p className="muted-note">
+                  {supabase
+                    ? "Aucun créneau n’est ouvert pour le moment. Revenez bientôt."
+                    : "Les créneaux apparaîtront ici dès que le calendrier sera configuré."}
+                </p>
+              )}
+
+              <div className="booking-details">
+                <p className="step-label"><span className="step-number">3</span> Vos coordonnées</p>
+                <div className="field">
+                  <label htmlFor="customer-name">Nom et prénom</label>
+                  <input
+                    id="customer-name"
+                    autoComplete="name"
+                    maxLength={80}
+                    placeholder="Ex. Camille Martin"
+                    required
+                    value={customerName}
+                    onChange={(event) => setCustomerName(event.target.value)}
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="customer-phone">Téléphone</label>
+                  <input
+                    id="customer-phone"
+                    autoComplete="tel"
+                    inputMode="tel"
+                    maxLength={30}
+                    placeholder="06 00 00 00 00"
+                    required
+                    value={customerPhone}
+                    onChange={(event) => setCustomerPhone(event.target.value)}
+                  />
+                </div>
+                <button className="button full-width" type="submit" disabled={!supabase || !selectedSlot || submitting}>
+                  {submitting ? "Réservation en cours…" : `Confirmer — ${selectedService.price} €`}
+                </button>
+                <p className="muted-note" style={{ margin: "-4px 0 0" }}>
+                  Vos coordonnées sont utilisées uniquement pour gérer ce rendez-vous.
+                </p>
+              </div>
+
+              {message && <p className="inline-message error" role="status">{message}</p>}
+              {confirmation && (
+                <div className="confirmation" role="status">
+                  <strong>Votre rendez-vous est confirmé !</strong>
+                  <p>
+                    {selectedService.label} · {dateLabel(confirmation.slot.starts_at)} à {timeLabel(confirmation.slot.starts_at)} · {selectedService.price} € en espèces.
+                  </p>
+                  <p>Ajoutez-le à votre calendrier iPhone ou à votre agenda avec le fichier ci-dessous.</p>
+                  <button className="button" type="button" onClick={() => downloadCalendar(confirmation)}>
+                    Ajouter à mon calendrier <span aria-hidden="true">↓</span>
+                  </button>
+                </div>
+              )}
+            </form>
+
+            <aside className="card side-card" aria-label="Informations pratiques">
+              <p className="eyebrow">Prestations</p>
+              <h3>Simple et sans surprise.</h3>
+              <div className="price-row"><span>Coupe</span><strong>10 €</strong></div>
+              <div className="price-row"><span>Coupe + barbe</span><strong>15 €</strong></div>
+              <div className="cash-note">Paiement uniquement en espèces, à régler sur place après la prestation.</div>
+              <div className="info-line"><span className="info-icon">✳</span><span>Votre réservation est prise en compte immédiatement.</span></div>
+              <div className="info-line"><span className="info-icon">✳</span><span>Un rappel d’une heure est inclus si vous ajoutez le rendez-vous à votre calendrier.</span></div>
+            </aside>
+          </div>
+        </section>
+      </main>
+
+      <footer className="shell footer">
+        <span>Benjamin · Réservation en ligne</span>
+        <Link href="/admin">Espace coiffeur</Link>
+      </footer>
+    </>
+  );
+}

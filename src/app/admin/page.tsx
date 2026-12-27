@@ -1,0 +1,435 @@
+"use client";
+
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+import Link from "next/link";
+import type { User } from "@supabase/supabase-js";
+import type { Database } from "@/lib/database.types";
+import { getSupabaseClient } from "@/lib/supabase";
+
+type Availability = Database["public"]["Tables"]["availability_windows"]["Row"];
+type Appointment = Database["public"]["Tables"]["appointments"]["Row"];
+
+const serviceNames = {
+  coupe: "Coupe",
+  coupe_barbe: "Coupe + barbe",
+} as const;
+
+function formatDate(value: string) {
+  return new Intl.DateTimeFormat("fr-FR", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+  }).format(new Date(value));
+}
+
+function formatTime(value: string) {
+  return new Intl.DateTimeFormat("fr-FR", {
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(new Date(value));
+}
+
+async function loadAdminData(client: NonNullable<ReturnType<typeof getSupabaseClient>>) {
+  const [availabilityResult, appointmentResult] = await Promise.all([
+    client
+      .from("availability_windows")
+      .select("*")
+      .gte("ends_at", new Date().toISOString())
+      .order("starts_at", { ascending: true }),
+    client
+      .from("appointments")
+      .select("*")
+      .gte("starts_at", new Date().toISOString())
+      .order("starts_at", { ascending: true }),
+  ]);
+
+  if (availabilityResult.error) throw new Error(availabilityResult.error.message);
+  if (appointmentResult.error) throw new Error(appointmentResult.error.message);
+  return {
+    availability: availabilityResult.data,
+    appointments: appointmentResult.data,
+  };
+}
+
+export default function AdminPage() {
+  const supabase = useMemo(() => getSupabaseClient(), []);
+  const [user, setUser] = useState<User | null>(null);
+  const [availability, setAvailability] = useState<Availability[]>([]);
+  const [appointments, setAppointments] = useState<Appointment[]>([]);
+  const [loginName, setLoginName] = useState("benjamin");
+  const [password, setPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [date, setDate] = useState("");
+  const [startTime, setStartTime] = useState("");
+  const [endTime, setEndTime] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [working, setWorking] = useState(false);
+  const [message, setMessage] = useState("");
+  const [isError, setIsError] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    async function checkSession() {
+      if (!supabase) {
+        setLoading(false);
+        return;
+      }
+
+      const { data } = await supabase.auth.getSession();
+      const sessionUser = data.session?.user;
+      if (!sessionUser) {
+        if (active) setLoading(false);
+        return;
+      }
+
+      const { data: isOwner, error } = await supabase.rpc("is_owner");
+      if (!active) return;
+      if (error || !isOwner) {
+        await supabase.auth.signOut();
+        setMessage("Ce compte n’a pas accès à l’espace coiffeur.");
+        setIsError(true);
+        setLoading(false);
+        return;
+      }
+
+      setUser(sessionUser);
+      try {
+        const data = await loadAdminData(supabase);
+        if (active) {
+          setAvailability(data.availability);
+          setAppointments(data.appointments);
+        }
+      } catch {
+        if (active) {
+          setMessage("Impossible de charger le planning. Réessayez.");
+          setIsError(true);
+        }
+      }
+      if (active) setLoading(false);
+    }
+
+    void checkSession();
+    return () => {
+      active = false;
+    };
+  }, [supabase]);
+
+  async function refreshData() {
+    if (!supabase) return;
+    try {
+      const data = await loadAdminData(supabase);
+      setAvailability(data.availability);
+      setAppointments(data.appointments);
+    } catch {
+      setMessage("La modification a peut-être été enregistrée, mais le planning n’a pas pu être actualisé.");
+      setIsError(true);
+    }
+  }
+
+  async function handleLogin(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!supabase) return;
+    setWorking(true);
+    setMessage("");
+    setIsError(false);
+    const loginEmail = process.env.NEXT_PUBLIC_BARBER_LOGIN_EMAIL;
+    if (loginName.trim().toLowerCase() !== "benjamin" || !loginEmail) {
+      setMessage("Identifiant inconnu ou configuration de connexion incomplète.");
+      setIsError(true);
+      setWorking(false);
+      return;
+    }
+
+    const { data, error } = await supabase.auth.signInWithPassword({ email: loginEmail, password });
+    if (error || !data.user) {
+      setMessage("Connexion impossible. Vérifiez l’adresse e-mail et le mot de passe.");
+      setIsError(true);
+      setWorking(false);
+      return;
+    }
+
+    const { data: isOwner, error: ownerError } = await supabase.rpc("is_owner");
+    if (ownerError || !isOwner) {
+      await supabase.auth.signOut();
+      setMessage("Ce compte n’a pas accès à l’espace coiffeur.");
+      setIsError(true);
+      setWorking(false);
+      return;
+    }
+
+    setUser(data.user);
+    try {
+      const result = await loadAdminData(supabase);
+      setAvailability(result.availability);
+      setAppointments(result.appointments);
+    } catch {
+      setMessage("Connecté, mais impossible de charger le planning. Vérifiez les règles Supabase.");
+      setIsError(true);
+    }
+    setWorking(false);
+  }
+
+  async function handlePasswordChange(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!supabase) return;
+    if (newPassword.length < 12) {
+      setMessage("Choisissez un mot de passe d’au moins 12 caractères.");
+      setIsError(true);
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setMessage("Les deux nouveaux mots de passe ne correspondent pas.");
+      setIsError(true);
+      return;
+    }
+
+    setWorking(true);
+    setMessage("");
+    setIsError(false);
+    const { error } = await supabase.auth.updateUser({ password: newPassword });
+    if (error) {
+      setMessage("Impossible de modifier le mot de passe. Réessayez.");
+      setIsError(true);
+    } else {
+      setMessage("Mot de passe modifié.");
+      setIsError(false);
+      setNewPassword("");
+      setConfirmPassword("");
+    }
+    setWorking(false);
+  }
+
+  async function handleAddAvailability(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!supabase) return;
+    const startsAt = new Date(`${date}T${startTime}:00`);
+    const endsAt = new Date(`${date}T${endTime}:00`);
+    if (!date || !startTime || !endTime || endsAt <= startsAt) {
+      setMessage("Choisissez une date et une heure de fin après l’heure de début.");
+      setIsError(true);
+      return;
+    }
+
+    setWorking(true);
+    setMessage("");
+    setIsError(false);
+    const { error } = await supabase.from("availability_windows").insert({
+      starts_at: startsAt.toISOString(),
+      ends_at: endsAt.toISOString(),
+    });
+    if (error) {
+      setMessage(
+        error.message.includes("chevauche")
+          ? "Cette disponibilité chevauche déjà une autre plage."
+          : "Impossible d’ajouter cette disponibilité. Vérifiez la date et les règles Supabase.",
+      );
+      setIsError(true);
+      setWorking(false);
+      return;
+    }
+
+    setMessage("Disponibilité ajoutée.");
+    setIsError(false);
+    setStartTime("");
+    setEndTime("");
+    await refreshData();
+    setWorking(false);
+  }
+
+  async function handleDeleteAvailability(id: string) {
+    if (!supabase) return;
+    setWorking(true);
+    setMessage("");
+    setIsError(false);
+    const { error } = await supabase.from("availability_windows").delete().eq("id", id);
+    if (error) {
+      setMessage("Cette plage est peut-être déjà réservée et ne peut pas être supprimée.");
+      setIsError(true);
+    } else {
+      setMessage("Disponibilité supprimée.");
+      await refreshData();
+    }
+    setWorking(false);
+  }
+
+  async function handleCancelAppointment(id: string) {
+    if (!supabase) return;
+    setWorking(true);
+    setMessage("");
+    setIsError(false);
+    const { error } = await supabase
+      .from("appointments")
+      .update({ status: "cancelled" })
+      .eq("id", id);
+    if (error) {
+      setMessage("Impossible d’annuler ce rendez-vous. Réessayez.");
+      setIsError(true);
+    } else {
+      setMessage("Rendez-vous annulé. Le créneau est à nouveau disponible.");
+      await refreshData();
+    }
+    setWorking(false);
+  }
+
+  async function handleLogout() {
+    if (!supabase) return;
+    const { error } = await supabase.auth.signOut();
+    if (error) {
+      setMessage("La déconnexion n’a pas abouti. Réessayez.");
+      setIsError(true);
+      return;
+    }
+    setUser(null);
+    setAvailability([]);
+    setAppointments([]);
+  }
+
+  if (loading) {
+    return <main className="admin-loading">Chargement de l’espace coiffeur…</main>;
+  }
+
+  if (!supabase) {
+    return (
+      <main className="admin-shell">
+        <p className="config-note">Configurez les variables Supabase pour activer l’espace coiffeur.</p>
+        <Link className="nav-link" href="/">← Retour aux réservations</Link>
+      </main>
+    );
+  }
+
+  if (!user) {
+    return (
+      <main className="admin-shell">
+        <Link className="nav-link" href="/">← Retour aux réservations</Link>
+        <form className="card admin-card login-card" onSubmit={handleLogin}>
+          <p className="eyebrow">Accès privé</p>
+          <h1 style={{ margin: "0 0 20px", fontFamily: "Segoe UI, Arial, sans-serif", fontSize: 26 }}>Espace coiffeur</h1>
+          <div className="field">
+            <label htmlFor="admin-login">Identifiant</label>
+            <input id="admin-login" autoComplete="username" required value={loginName} onChange={(event) => setLoginName(event.target.value)} />
+          </div>
+          <div className="field">
+            <label htmlFor="admin-password">Mot de passe</label>
+            <input id="admin-password" type="password" autoComplete="current-password" required value={password} onChange={(event) => setPassword(event.target.value)} />
+          </div>
+          <button className="button full-width" type="submit" disabled={working}>
+            {working ? "Connexion…" : "Se connecter"}
+          </button>
+          {message && <p className={`inline-message ${isError ? "error" : "success"}`} role="status">{message}</p>}
+        </form>
+      </main>
+    );
+  }
+
+  return (
+    <main className="admin-shell">
+      <div className="admin-header">
+        <div>
+          <Link className="nav-link" href="/">← Voir la page de réservation</Link>
+          <h1 style={{ marginTop: 16 }}>Mon planning</h1>
+          <p>Connecté en tant que {user.email}</p>
+        </div>
+        <button className="text-button" type="button" onClick={handleLogout}>Se déconnecter</button>
+      </div>
+
+      <section className="card admin-card">
+        <h2>Changer le mot de passe</h2>
+        <p className="muted-note" style={{ margin: "-7px 0 18px" }}>
+          Choisissez un mot de passe privé d’au moins 12 caractères et ne le réutilisez pas ailleurs.
+        </p>
+        <form className="admin-form" onSubmit={handlePasswordChange}>
+          <div className="field">
+            <label htmlFor="new-password">Nouveau mot de passe</label>
+            <input
+              id="new-password"
+              type="password"
+              autoComplete="new-password"
+              minLength={12}
+              required
+              value={newPassword}
+              onChange={(event) => setNewPassword(event.target.value)}
+            />
+          </div>
+          <div className="field">
+            <label htmlFor="confirm-password">Confirmer le mot de passe</label>
+            <input
+              id="confirm-password"
+              type="password"
+              autoComplete="new-password"
+              minLength={12}
+              required
+              value={confirmPassword}
+              onChange={(event) => setConfirmPassword(event.target.value)}
+            />
+          </div>
+          <button className="button" type="submit" disabled={working}>Mettre à jour</button>
+        </form>
+      </section>
+
+      <section className="card admin-card">
+        <h2>Ajouter une disponibilité</h2>
+        <p className="muted-note" style={{ margin: "-7px 0 18px" }}>
+          Ajoutez une plage pour chaque jour où vous travaillez. Vous pouvez ajuster votre planning semaine par semaine.
+        </p>
+        <form className="admin-form" onSubmit={handleAddAvailability}>
+          <div className="field">
+            <label htmlFor="availability-date">Jour</label>
+            <input id="availability-date" type="date" min={new Date().toLocaleDateString("sv-SE")} required value={date} onChange={(event) => setDate(event.target.value)} />
+          </div>
+          <div className="field">
+            <label htmlFor="start-time">Début</label>
+            <input id="start-time" type="time" required value={startTime} onChange={(event) => setStartTime(event.target.value)} />
+          </div>
+          <div className="field">
+            <label htmlFor="end-time">Fin</label>
+            <input id="end-time" type="time" required value={endTime} onChange={(event) => setEndTime(event.target.value)} />
+          </div>
+          <button className="button" type="submit" disabled={working}>Ajouter la plage</button>
+        </form>
+      </section>
+
+      <section className="card admin-card">
+        <h2>Rendez-vous à venir</h2>
+        {appointments.length ? (
+          <div className="admin-list">
+            {appointments.map((appointment) => (
+              <div className="admin-row" key={appointment.id}>
+                <div>
+                  <strong>{formatDate(appointment.starts_at)} · {formatTime(appointment.starts_at)} — {serviceNames[appointment.service]}</strong>
+                  <span>{appointment.customer_name} · {appointment.customer_phone} · {appointment.price_eur} € · {appointment.status === "confirmed" ? "confirmé" : "annulé"}</span>
+                </div>
+                {appointment.status === "confirmed" && (
+                  <button className="text-button" type="button" disabled={working} onClick={() => void handleCancelAppointment(appointment.id)}>
+                    Annuler
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        ) : <p className="muted-note">Aucun rendez-vous à venir.</p>}
+      </section>
+
+      <section className="card admin-card">
+        <h2>Disponibilités ouvertes</h2>
+        {availability.length ? (
+          <div className="admin-list">
+            {availability.map((window) => (
+              <div className="admin-row" key={window.id}>
+                <div>
+                  <strong>{formatDate(window.starts_at)}</strong>
+                  <span>{formatTime(window.starts_at)} – {formatTime(window.ends_at)}</span>
+                </div>
+                <button className="text-button" type="button" disabled={working} onClick={() => void handleDeleteAvailability(window.id)}>
+                  Supprimer
+                </button>
+              </div>
+            ))}
+          </div>
+        ) : <p className="muted-note">Aucune disponibilité ouverte.</p>}
+      </section>
+
+      {message && <p className={`inline-message ${isError ? "error" : "success"}`} role="status">{message}</p>}
+    </main>
+  );
+}

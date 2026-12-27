@@ -1,0 +1,108 @@
+export type Json =
+  | string
+  | number
+  | boolean
+  | null
+  | { [key: string]: Json | undefined }
+  | Json[];
+
+export type Database = {
+  public: {
+    Tables: {
+      availability_windows: {
+        Row: {
+          id: string;
+          starts_at: string;
+          ends_at: string;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          starts_at: string;
+          ends_at: string;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          starts_at?: string;
+          ends_at?: string;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
+      appointments: {
+        Row: {
+          id: string;
+          window_id: string;
+          starts_at: string;
+          ends_at: string;
+          service: "coupe" | "coupe_barbe";
+          price_eur: number;
+          customer_name: string;
+          customer_phone: string;
+          status: "confirmed" | "cancelled";
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          window_id: string;
+          starts_at: string;
+          ends_at: string;
+          service: "coupe" | "coupe_barbe";
+          price_eur: number;
+          customer_name: string;
+          customer_phone: string;
+          status?: "confirmed" | "cancelled";
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          window_id?: string;
+          starts_at?: string;
+          ends_at?: string;
+          service?: "coupe" | "coupe_barbe";
+          price_eur?: number;
+          customer_name?: string;
+          customer_phone?: string;
+          status?: "confirmed" | "cancelled";
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "appointments_window_id_fkey";
+            columns: ["window_id"];
+            isOneToOne: false;
+            referencedRelation: "availability_windows";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      owners: {
+        Row: { user_id: string };
+        Insert: { user_id: string };
+        Update: { user_id?: string };
+        Relationships: [];
+      };
+    };
+    Views: Record<string, never>;
+    Functions: {
+      is_owner: { Args: Record<string, never>; Returns: boolean };
+      get_available_starts: {
+        Args: { p_service: string };
+        Returns: { window_id: string; starts_at: string }[];
+      };
+      book_appointment: {
+        Args: {
+          p_window_id: string;
+          p_starts_at: string;
+          p_service: string;
+          p_customer_name: string;
+          p_customer_phone: string;
+        };
+        Returns: string;
+      };
+    };
+    Enums: Record<string, never>;
+    CompositeTypes: Record<string, never>;
+  };
+};
