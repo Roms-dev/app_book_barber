@@ -32,11 +32,16 @@ function constantTimeMatch(provided: string | null, expected: string) {
   return providedBytes.length === expectedBytes.length && timingSafeEqual(providedBytes, expectedBytes);
 }
 
+function wrapBase64(value: string) {
+  return value.match(/.{1,76}/g)?.join("\r\n") ?? "";
+}
+
 export async function POST(request: Request) {
   const webhookSecret = process.env.APPOINTMENT_EMAIL_WEBHOOK_SECRET;
-  const resendApiKey = process.env.RESEND_API_KEY;
-  const sender = process.env.RESEND_FROM_EMAIL;
-  if (!webhookSecret || !resendApiKey || !sender) {
+  const clientId = process.env.GMAIL_CLIENT_ID;
+  const clientSecret = process.env.GMAIL_CLIENT_SECRET;
+  const refreshToken = process.env.GMAIL_REFRESH_TOKEN;
+  if (!webhookSecret || !clientId || !clientSecret || !refreshToken) {
     console.error("Appointment email notification is missing server configuration.");
     return Response.json({ error: "Notification service is not configured." }, { status: 503 });
   }
@@ -103,29 +108,70 @@ export async function POST(request: Request) {
     ...(appointment.location ? [`Lieu : ${appointment.location}`] : []),
   ].join("\n");
 
-  let emailResponse: Response;
+  let tokenResponse: Response;
   try {
-    emailResponse = await fetch("https://api.resend.com/emails", {
+    tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
       method: "POST",
-      headers: {
-        Authorization: `Bearer ${resendApiKey}`,
-        "Content-Type": "application/json",
-        "Idempotency-Key": `appointment-${appointment.id}`,
-      },
-      body: JSON.stringify({
-        from: sender,
-        to: [BARBER_LOGIN_EMAIL],
-        subject: "Nouveau rendez-vous confirmé — Benjamin",
-        text: message,
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        client_id: clientId,
+        client_secret: clientSecret,
+        refresh_token: refreshToken,
+        grant_type: "refresh_token",
       }),
     });
   } catch (error) {
-    console.error("Appointment email provider request failed:", error);
+    console.error("Gmail OAuth token request failed:", error);
+    return Response.json({ error: "Email authorization service unavailable." }, { status: 502 });
+  }
+
+  if (!tokenResponse.ok) {
+    console.error("Gmail OAuth rejected the token request:", tokenResponse.status);
+    return Response.json({ error: "Email delivery failed." }, { status: 502 });
+  }
+
+  let tokenPayload: unknown;
+  try {
+    tokenPayload = await tokenResponse.json();
+  } catch {
+    console.error("Gmail OAuth returned an invalid token response.");
+    return Response.json({ error: "Email authorization failed." }, { status: 502 });
+  }
+  if (!tokenPayload || typeof tokenPayload !== "object" || !("access_token" in tokenPayload) || typeof tokenPayload.access_token !== "string") {
+    console.error("Gmail OAuth response did not contain an access token.");
+    return Response.json({ error: "Email authorization failed." }, { status: 502 });
+  }
+
+  const mimeMessage = [
+    `From: Benjamin <${BARBER_LOGIN_EMAIL}>`,
+    `To: ${BARBER_LOGIN_EMAIL}`,
+    "Subject: Nouveau rendez-vous confirmé - Benjamin",
+    `Message-ID: <appointment-${appointment.id}@reservation-benjamin>`,
+    "MIME-Version: 1.0",
+    "Content-Type: text/plain; charset=UTF-8",
+    "Content-Transfer-Encoding: base64",
+    "",
+    wrapBase64(Buffer.from(message, "utf8").toString("base64")),
+  ].join("\r\n");
+  const rawMessage = Buffer.from(mimeMessage, "utf8").toString("base64url");
+
+  let emailResponse: Response;
+  try {
+    emailResponse = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/send", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${tokenPayload.access_token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ raw: rawMessage }),
+    });
+  } catch (error) {
+    console.error("Gmail message request failed:", error);
     return Response.json({ error: "Email provider unavailable." }, { status: 502 });
   }
 
   if (!emailResponse.ok) {
-    console.error("Appointment email provider rejected the message:", emailResponse.status);
+    console.error("Gmail rejected the appointment notification:", emailResponse.status);
     return Response.json({ error: "Email delivery failed." }, { status: 502 });
   }
 

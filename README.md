@@ -12,7 +12,7 @@ Application de réservation Next.js : coupe (10 €) et coupe + barbe (15 €), 
 
 ## Configuration initiale (une seule fois)
 
-Le projet contient déjà l’URL Supabase, la clé **publishable** (publique) et l’adresse du compte dans `src/lib/supabase.ts`. Aucun fichier `.env` ni variable Vercel n’est nécessaire. La clé `publishable` est destinée à l’application cliente ; la sécurité des rendez-vous est assurée par les politiques RLS du schéma. Ne placez jamais une clé `service_role` ou une clé secrète dans le code.
+Le projet contient déjà l’URL Supabase, la clé **publishable** (publique) et l’adresse du compte dans `src/lib/supabase.ts`. Aucun fichier `.env` ni variable Vercel n’est nécessaire pour le fonctionnement courant de la réservation ; les variables Vercel décrites dans la section des notifications sont nécessaires uniquement pour activer les e-mails. La clé `publishable` est destinée à l’application cliente ; la sécurité des rendez-vous est assurée par les politiques RLS du schéma. Ne placez jamais une clé `service_role` ou une clé secrète dans le code.
 
 Le schéma a été installé dans le projet Supabase et le compte du coiffeur doit être inscrit dans `public.owners`. Pour créer un autre compte coiffeur à l’avenir, ajoutez son utilisateur dans **Authentication → Users**, puis son UUID dans `public.owners`.
 
@@ -24,14 +24,16 @@ Pour le calendrier iCloud, exécutez également une fois `supabase/migrations/20
 
 ### Notifications e-mail des nouveaux rendez-vous
 
-Les nouveaux rendez-vous confirmés peuvent déclencher un e-mail envoyé à l’adresse de connexion du coiffeur via Resend. Pour l’activer :
+Chaque nouvelle réservation confirmée peut envoyer un e-mail à l’adresse de connexion de l’admin (`benjamin.n@orange.fr`). Gmail est utilisé comme expéditeur OAuth et l’adresse de l’admin apparaît comme expéditeur et destinataire.
 
-1. Créez un compte Resend, ajoutez et vérifiez un domaine d’expédition, puis créez une clé API. La notification contient le nom du client, la date, la prestation, le prix et le lieu éventuel.
-2. Dans **Vercel → Project → Settings → Environment Variables**, ajoutez `RESEND_API_KEY` (clé Resend), `RESEND_FROM_EMAIL` (par exemple `Benjamin <rendez-vous@votre-domaine.fr>`) et `APPOINTMENT_EMAIL_WEBHOOK_SECRET` (une valeur aléatoire longue). Activez-les pour Production, puis redéployez le site.
-3. Dans Supabase, ouvrez **Database → Webhooks → Create a new webhook**. Choisissez `public.appointments`, l’événement **Insert**, la méthode **POST** et l’URL `https://planning-benjamin.vercel.app/api/webhooks/appointment-email`.
-4. Ajoutez l’en-tête HTTP `x-appointment-webhook-secret` avec exactement la même valeur que `APPOINTMENT_EMAIL_WEBHOOK_SECRET` dans Vercel, puis enregistrez le webhook.
+1. Dans le Gmail de Benjamin, ouvrez **Paramètres → Voir tous les paramètres → Comptes et importation → Envoyer des e-mails en tant que → Ajouter une autre adresse e-mail**. Ajoutez `benjamin.n@orange.fr`, puis confirmez le message de vérification reçu dans cette boîte. Si Gmail demande un serveur SMTP, utilise les paramètres du fournisseur de cette adresse; ne communique jamais son mot de passe dans le chat. L’alias doit être vérifié avant l’envoi.
+2. Dans [Google Cloud Console](https://console.cloud.google.com/), créez ou sélectionnez un projet et activez **Gmail API**. Configurez l’écran de consentement OAuth, ajoutez le compte Gmail expéditeur comme utilisateur de test, puis créez un identifiant OAuth de type **Application Web** avec l’URI de redirection `https://developers.google.com/oauthplayground`.
+3. Ouvrez [OAuth 2.0 Playground](https://developers.google.com/oauthplayground), cliquez sur la roue dentée, cochez **Use your own OAuth credentials**, et renseignez le Client ID et le Client Secret. Autorisez le scope `https://www.googleapis.com/auth/gmail.send`, échangez le code contre des jetons et copiez le **refresh token**. Ne partagez pas ces identifiants ni ce jeton.
+4. Dans **Vercel → Project → Settings → Environment Variables**, ajoutez `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REFRESH_TOKEN` et `APPOINTMENT_EMAIL_WEBHOOK_SECRET` (secret aléatoire long). Activez-les pour Production.
+5. Dans Supabase, ouvrez **Database → Webhooks → Create a new webhook**. Choisissez `public.appointments`, l’événement **Insert**, la méthode **POST** et l’URL `https://planning-benjamin.vercel.app/api/webhooks/appointment-email`. Ajoutez l’en-tête `x-appointment-webhook-secret` avec exactement la même valeur que `APPOINTMENT_EMAIL_WEBHOOK_SECRET` dans Vercel.
+6. Redéployez le site. Si l’écran OAuth Google reste en mode **Testing**, Google peut faire expirer le refresh token après 7 jours; vérifiez les exigences de publication/validation Google pour un usage durable.
 
-Ne mettez jamais la clé Resend ni le secret du webhook dans le code ou dans le navigateur. Les échecs d’envoi sont visibles dans l’historique du webhook Supabase et dans les journaux Vercel.
+Les e-mails contiennent le nom du client, l’horaire, la prestation, le prix et le lieu éventuel. Les identifiants OAuth et le secret du webhook doivent rester dans Vercel, jamais dans le code ou le navigateur. Les échecs d’envoi sont visibles dans l’historique du webhook Supabase et dans les journaux Vercel. La configuration actuelle utilise l’adresse d’admin ci-dessus; l’envoi par administrateur, si l’application devient multi-utilisateur, demandera une configuration par compte.
 
 Pour supprimer une disponibilité qui avait déjà eu des réservations annulées, exécutez une fois `supabase/migrations/20261227_delete_availability_with_cancelled_appointments.sql` dans le **SQL Editor** Supabase. La suppression enlèvera aussi les réservations annulées associées, mais refusera de supprimer une plage ayant un rendez-vous confirmé.
 
