@@ -22,6 +22,17 @@ Pour gérer librement les prestations et leurs tarifs dans l’onglet **Coupes e
 
 Pour le calendrier iCloud, exécutez également une fois `supabase/migrations/20261227_icloud_calendar_subscription.sql` dans le **SQL Editor** Supabase. Ensuite, connectez-vous à `/admin`, créez le lien privé, puis ajoutez-le une seule fois sur l’iPhone dans **Réglages → Apps → Calendrier → Comptes Calendrier → Ajouter un compte → Autre → Ajouter un calendrier avec abonnement**. Le flux contient les rendez-vous confirmés à venir ; iCloud actualise les calendriers abonnés selon son propre délai, qui n’est pas garanti instantané. Le lien donne accès aux détails des rendez-vous : gardez-le privé. Le bouton de révocation invalide l’ancien lien.
 
+### Notifications e-mail des nouveaux rendez-vous
+
+Les nouveaux rendez-vous confirmés peuvent déclencher un e-mail envoyé à l’adresse de connexion du coiffeur via Resend. Pour l’activer :
+
+1. Créez un compte Resend, ajoutez et vérifiez un domaine d’expédition, puis créez une clé API. La notification contient le nom du client, la date, la prestation, le prix et le lieu éventuel.
+2. Dans **Vercel → Project → Settings → Environment Variables**, ajoutez `RESEND_API_KEY` (clé Resend), `RESEND_FROM_EMAIL` (par exemple `Benjamin <rendez-vous@votre-domaine.fr>`) et `APPOINTMENT_EMAIL_WEBHOOK_SECRET` (une valeur aléatoire longue). Activez-les pour Production, puis redéployez le site.
+3. Dans Supabase, ouvrez **Database → Webhooks → Create a new webhook**. Choisissez `public.appointments`, l’événement **Insert**, la méthode **POST** et l’URL `https://planning-benjamin.vercel.app/api/webhooks/appointment-email`.
+4. Ajoutez l’en-tête HTTP `x-appointment-webhook-secret` avec exactement la même valeur que `APPOINTMENT_EMAIL_WEBHOOK_SECRET` dans Vercel, puis enregistrez le webhook.
+
+Ne mettez jamais la clé Resend ni le secret du webhook dans le code ou dans le navigateur. Les échecs d’envoi sont visibles dans l’historique du webhook Supabase et dans les journaux Vercel.
+
 Pour supprimer une disponibilité qui avait déjà eu des réservations annulées, exécutez une fois `supabase/migrations/20261227_delete_availability_with_cancelled_appointments.sql` dans le **SQL Editor** Supabase. La suppression enlèvera aussi les réservations annulées associées, mais refusera de supprimer une plage ayant un rendez-vous confirmé.
 
 Pour saisir une adresse différente à chaque séance et l’ajouter au lieu du rendez-vous, exécutez une fois `supabase/migrations/20261227_session_locations.sql` dans le **SQL Editor** Supabase. Ensuite, renseignez l’adresse lors de la création de chaque plage ; elle sera copiée dans chaque réservation et ajoutée aux fiches calendrier directes et iCloud.
