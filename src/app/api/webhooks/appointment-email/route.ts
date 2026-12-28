@@ -41,9 +41,15 @@ export async function POST(request: Request) {
   const clientId = process.env.GMAIL_CLIENT_ID;
   const clientSecret = process.env.GMAIL_CLIENT_SECRET;
   const refreshToken = process.env.GMAIL_REFRESH_TOKEN;
-  if (!webhookSecret || !clientId || !clientSecret || !refreshToken) {
+  const sender = process.env.GMAIL_SENDER_EMAIL;
+  if (!webhookSecret || !clientId || !clientSecret || !refreshToken || !sender) {
     console.error("Appointment email notification is missing server configuration.");
     return Response.json({ error: "Notification service is not configured." }, { status: 503 });
+  }
+
+  if (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(sender)) {
+    console.error("Appointment email sender address is invalid.");
+    return Response.json({ error: "Notification sender is not configured correctly." }, { status: 503 });
   }
 
   if (!constantTimeMatch(request.headers.get("x-appointment-webhook-secret"), webhookSecret)) {
@@ -143,7 +149,7 @@ export async function POST(request: Request) {
   }
 
   const mimeMessage = [
-    `From: Benjamin <${BARBER_LOGIN_EMAIL}>`,
+    `From: Benjamin <${sender}>`,
     `To: ${BARBER_LOGIN_EMAIL}`,
     "Subject: Nouveau rendez-vous confirmé - Benjamin",
     `Message-ID: <appointment-${appointment.id}@reservation-benjamin>`,
